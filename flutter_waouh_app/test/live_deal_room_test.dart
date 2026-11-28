@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:waouh_app_native/live/live_deal_room.dart';
+import 'package:waouh_app_native/live/live_room_proposal_sheet.dart';
 import 'package:waouh_app_native/live/live_nexus_service.dart';
 class _Service extends LiveDealRoomService {
  _Service({bool owner=true}):super(SupabaseClient('https://example.supabase.co','test-anon',authOptions:const AuthClientOptions(autoRefreshToken:false))){data['is_owner']=owner;}
@@ -86,7 +87,7 @@ void main(){
   await tester.pumpAndSettle();
   expect(composer.hitTestable(),findsOneWidget);
   await tester.enterText(composer,'Le téléphone est disponible.');await tester.pumpAndSettle();
-  final send=find.widgetWithText(FilledButton,'Envoyer');
+  final send=find.byTooltip('Envoyer');
   await tester.scrollUntilVisible(send.hitTestable(),80,scrollable:find.byType(Scrollable).first);
   await tester.pumpAndSettle();
   await tester.tap(send.hitTestable());await tester.pumpAndSettle();
@@ -96,6 +97,17 @@ void main(){
   expect(find.text('Accord confirmé'),findsNothing);
   await tester.pumpWidget(const SizedBox.shrink());await tester.runAsync(()=>api.client.dispose());
  },timeout:const Timeout(Duration(seconds:60)));
+ testWidgets('a draft proposal asks for delivery details only after delivery is selected',(tester)async{
+  await tester.pumpWidget(const MaterialApp(home:Scaffold(body:LiveRoomProposalSheet(
+   room:{'kind':'product','title':'Article','price':5000},
+  ))));
+  expect(find.text('Adresse de livraison'),findsNothing);
+  expect(find.text('Prix hors livraison · F CFA'),findsOneWidget);
+  await tester.tap(find.text('Livraison'));await tester.pumpAndSettle();
+  expect(find.text('Adresse de livraison'),findsOneWidget);
+  await tester.tap(find.text('Retrait'));await tester.pumpAndSettle();
+  expect(find.text('Adresse de livraison'),findsNothing);
+ });
  testWidgets('a versioned notification opens the review and a new offer requires a fresh review',(tester)async{
   final api=await serviceFor(tester);
   final fixtures=jsonDecode(File('../tests/fixtures/waouh-room-guidance.json').readAsStringSync()) as List;

@@ -323,9 +323,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       if (roomId is! String || roomId.trim().isEmpty || roomId == 'null') {
         throw StateError('request_failed');
       }
-      final opportunity = widget.kind == 'opportunite' || row['result_kind'] == 'announcement' || row['intent'] == 'ANNOUNCE';
       context.push(Uri(path: '/app/chat/room', queryParameters: {
-        'room_id': roomId, if (!opportunity) 'propose': '1',
+        'room_id': roomId,
       }).toString());
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(

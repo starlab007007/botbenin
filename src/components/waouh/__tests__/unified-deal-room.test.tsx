@@ -106,15 +106,28 @@ it('lets the publisher answer a transmitted application once, which concludes th
  expect([...host.querySelectorAll('button')].some(b=>b.textContent?.trim()==='Répondre au dossier')).toBe(false);
 });
 
-it('opens the price proposal on arrival from “Intéressé”, only when the other party can receive it',async()=>{
- mocks.call.mockResolvedValue({...base,control_mode:'manual',agreement:null,current_offer_version:0});
+it('opens the room before a deliberate proposal and hides delivery fields for pickup',async()=>{
+ mocks.call.mockResolvedValue({...base, control_mode:'manual', agreement:null, current_offer_version:0});
  await mount('/?room_id=room&offer=145000');
- expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Proposition');
- expect((host.querySelector('.wr-sheet input[type=number]') as HTMLInputElement).value).toBe('145000');
- await act(async()=>root.unmount());root=createRoot(host);
- mocks.call.mockResolvedValue({...base,control_mode:'manual',agreement:null,current_offer_version:0,provider_joined:false,allowed_actions:['invite']});
- await mount('/?room_id=room&propose=1');
  expect(host.querySelector('[role=dialog]')).toBeNull();
+ await click('Proposer un prix / des conditions');
+ expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Proposition');
+ expect((host.querySelector('.wr-sheet input[type=number]') as HTMLInputElement).value).toBe('150000');
+ expect(host.querySelector('.wr-delivery')).toBeNull();
+ await click('Livraison');
+ expect(host.querySelector('.wr-delivery input[autocomplete="street-address"]')).toBeTruthy();
+ expect(mocks.call.mock.calls.some(c=>c[0]==='propose')).toBe(false);
+});
+
+it('shows a short server flow and progressively discloses the conversation',async()=>{
+ const fixture=guideCases.find(f=>f.name==='review')!;
+ mocks.call.mockResolvedValue({...base,...fixture.room,guidance:fixture.guidance,
+  flow:{schema:'waouh.room_flow.v1',done:'Conditions reçues',current:'Les conditions sont prêtes',next:'Organiser la suite',actor:'À vous'}});
+ await mount();
+ expect(host.querySelector('.wr-journey')?.textContent).toContain('Conditions reçues');
+ expect(host.querySelector('.wr-journey')?.textContent).toContain('Organiser la suite');
+ expect(host.querySelector('.wr-conversation')?.hasAttribute('open')).toBe(false);
+ expect(host.querySelectorAll('.wr-guide-action')).toHaveLength(1);
 });
 
 it('shows one primary task at a time from the server receipt and closure snapshots',async()=>{
