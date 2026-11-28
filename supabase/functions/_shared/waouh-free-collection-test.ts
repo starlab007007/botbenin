@@ -4,7 +4,8 @@ import {productIdentity,coinAfriqueCatalog} from "./waouh-collection/commerce.ts
 import {freeDiscoveryResultFits,freeDiscoveryPlan,marketReference,procurementBuyerSignal} from "./waouh-free-discovery.ts";
 import {scoreFabricSignal,redactPublicContacts} from "./waouh-signal-fabric.ts";
 import {missionMatches} from "./waouh-mission-domain.ts";
-import {discoveryRecordIdentity} from "./waouh-discovery-records.ts";
+import {discoveryOrigin, publicBuyerIntent, selectBuyerLeads} from "./waouh-track-sources.ts";
+import {discoveryRecordIdentity, publicSearchProfiles} from "./waouh-discovery-records.ts";
 const now=Date.parse("2026-11-17T12:00:00Z"),credit={attribution:"Publication originale"};
 
 Deno.test("RSS preserves academic years and drops expired, undated and foreign opportunities",()=>{
@@ -86,6 +87,9 @@ Deno.test("sale references compare the same model and currency, with no invented
  {fabric_id:'4',subject:'Samsung S20',model:'S20',intent:'SELL',price_min:100,currency:'EUR'}];
  assert.deepEqual(marketReference('Samsung S20',rows),{minimum:50000,maximum:70000,median:60000,currency:'XOF',sample_size:2,basis:'Prix demandés dans les annonces comparables, hors frais et négociation'});
  assert.equal(marketReference('iPhone 13',rows),null);
+ const own = {fabric_id:'article:ours',subject:'Samsung S20',model:'S20',intent:'SELL',price_min:120000,currency:'XOF',condition:'good'};
+ const listings = [own,{...rows[0],condition:'poor'},{...rows[1],condition:'good'}];
+ assert.equal(marketReference('Samsung S20',listings,null,'ours')?.median,70000);
 });
 
 Deno.test("a public purchase notice becomes an RFQ for sellers while employment stays an announcement",()=>{
@@ -156,4 +160,30 @@ Deno.test('collection overview exposes only budget counters and safe provider se
  assert.deepEqual(result.usage,[]);assert.deepEqual(result.provider_configs,[]);
  const fields=selected.find(s=>s.startsWith('waouh_radar_api_configs:'))!;
  assert.ok(fields.includes('daily_quota'));assert.ok(!fields.includes('api_key'));assert.ok(!fields.includes('*'));
+});
+
+Deno.test("les pistes d’achat publiques exigent une demande dans la source", () => {
+  assert.deepEqual(publicBuyerIntent("Samsung S25 à vendre", "Qui vend des accessoires ?"), null);
+  assert.deepEqual(publicBuyerIntent("Comment chercher un fournisseur", "Appel d’offres"), null);
+  assert.deepEqual(publicBuyerIntent("Samsung S25", "Je cherche un Samsung S25 à Cotonou"), "BUY");
+  assert.deepEqual(publicBuyerIntent("Avis d’appel d’offres", "Fourniture d’ordinateurs"), "RFQ");
+});
+Deno.test("la sélection conserve les deux canaux d’achat même à la limite", () => {
+  const internal = [{ fabric_id: "buyer:1" }, { fabric_id: "buyer:2" }];
+  const external = { fabric_id: "external:1", source_key: "b2b_rfq" };
+  assert.deepEqual(selectBuyerLeads([...internal, external], 2), [internal[0], external]);
+  assert.deepEqual(selectBuyerLeads(internal, 2), internal);
+});
+
+Deno.test("la recherche d’acheteurs utilise l’article et laisse le prix privé hors de la requête", () => {
+  const profile = publicSearchProfiles("find_buyers", "Je vends : Samsung S25, prix 250000 FCFA", "Cotonou")[0];
+  assert.match(profile.q, /^Samsung S25 /);
+  assert.doesNotMatch(profile.q, /250000|Je vends/);
+});
+
+Deno.test("la provenance de la publication prime sur le format de la fiche", () => {
+  assert.equal(discoveryOrigin({fabric_id:"article:imported",source:"waouh_app",source_url:"https://example.org/piste"}),"external");
+  assert.equal(discoveryOrigin({fabric_id:"article:direct"}),"waouh");
+  assert.equal(discoveryOrigin({source_key:"partner"}),"external");
+  assert.equal(discoveryOrigin({source_key:"nexus"}),"unknown");
 });

@@ -1,3 +1,4 @@
+import { roomContactAllowed } from "./offerChannels";
 // Analyse du marché dans la fenêtre de recherche du Chat.
 //
 // Tout est calculé à partir des fiches réellement reçues : repères de prix, zone, vendeurs
@@ -8,7 +9,6 @@ import { matchVerdict } from "../../../supabase/functions/_shared/waouh-need-dom
 import { sameZone } from "@/lib/waouh/liveReasoning";
 import { missionMatches, missionCriteria, normalizeMissionContext, compareMissionOffers, missionEntity } from "../../../supabase/functions/_shared/waouh-mission-domain";
 import type { MissionKind } from "./guidedDiscovery";
-import { resultContact } from "@/lib/waouh/resultCardData";
 
 export type BriefRow = {
   result: WaouhResultCard;
@@ -136,7 +136,7 @@ function fitness(row: Omit<BriefRow, "rank">, median: number | null): number {
   return score;
 }
 
-export function chatMarketBrief(results: WaouhResultCard[], ctx: { city?: string | null; budget?: number | null; query?: string | null; missionKind?: MissionKind } = {}): ChatMarketBrief {
+export function chatMarketBrief(results: WaouhResultCard[], ctx: { city?: string | null; budget?: number | null; query?: string | null; missionKind?: MissionKind; focus?: "find" | "request" } = {}): ChatMarketBrief {
   // Les demandes d'acheteurs (recherche pour vendre) ne sont pas des offres à comparer.
   const mission = ctx.missionKind;
   const criteria = missionCriteria(normalizeMissionContext({}, mission ?? "purchase", ctx.query ?? ""));
@@ -164,15 +164,23 @@ export function chatMarketBrief(results: WaouhResultCard[], ctx: { city?: string
       vsMedianPct: price !== null && median ? Math.round(((price - median) / median) * 100) : null,
       inZone: sameZone(result.city, ctx.city ?? undefined),
       withinBudget: budget && price !== null ? price <= budget : null,
-      reachable: !!delegateId || !!resultContact(result).phone,
+      reachable: roomContactAllowed({ ...result, fabric_id: delegateId }),
       delegateId,
       match: matches[order],
     };
-    return { row, order, score: specialized ? (row.match==="exact"?45:row.match==="near"?-25:0)+(row.inZone?22:0)+(row.reachable?18:0) : fitness(row, median) };
+    const fit = (row.match === "exact" ? 45 : row.match === "near" ? -25 : 0) +
+      (row.inZone ? 22 : 0) + (row.reachable ? 18 : 0);
+    const evidence = result.evidence ?? {};
+    const available = evidence.in_stock === true ||
+      [evidence.availability, evidence.stock_status].some(value => value === "available" || value === "in_stock");
+    const score = ctx.focus === "find" ? fit + (available ? 24 : 0)
+      : ctx.focus === "request" ? fit + (evidence.conditions || evidence.scope || evidence.response ? 18 : 0)
+      : specialized ? fit : fitness(row, median);
+    return { row, order, score };
   });
   // À pertinence égale, l'ordre reçu du moteur est conservé.
   const ranked: BriefRow[] = [...base]
-    .sort((a, b) => b.score - a.score || (specialized ? compareMissionOffers(offer(a.row.result),offer(b.row.result),criteria) ?? 0 : 0) || a.order - b.order)
+    .sort((a, b) => Number(a.row.withinBudget === false) - Number(b.row.withinBudget === false) || b.score - a.score || (specialized ? compareMissionOffers(offer(a.row.result),offer(b.row.result),criteria) ?? 0 : 0) || a.order - b.order)
     .map(({ row }, i) => ({ ...row, rank: i + 1 }));
 
   const inZone = ranked.filter((r) => r.inZone).length;

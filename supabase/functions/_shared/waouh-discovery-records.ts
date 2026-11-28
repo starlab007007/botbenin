@@ -2,6 +2,7 @@ import { normalizeFabricText,redactPublicContacts } from './waouh-signal-fabric.
 import { publicBusinessEvidence } from './waouh-public-discovery.ts';
 import { productPhotos } from './waouh-product-presentation.ts';
 import { missionEntity, missionDeadline, type MissionKind } from './waouh-mission-domain.ts';
+import { publicBuyerIntent } from './waouh-track-sources.ts';
 import {procurementBuyerSignal} from './waouh-free-discovery.ts';
 
 /** Older search imports used the user's goal as title: retain the actual source title. */
@@ -43,7 +44,10 @@ export async function loadDiscoveryRecords(
   if(error||!data||!Array.isArray(data.records)){console.error('[discovery-records] unified search failed',error?.code,error?.message,error?.details,typeof data);throw new Error('discovery_records_unavailable');}
   const records:Record<string,any>[]=data.records.map(discoveryRecordIdentity).filter((r:Record<string,any>)=>discoveryRecordCurrent(r))
     .map((r:Record<string,any>)=>input.mode==='find_buyers'?procurementBuyerSignal(r):r)
-    .filter((r:Record<string,any>)=>input.mode!=='find_buyers'||['BUY','RFQ'].includes(r.intent));
+    .filter((r:Record<string,any>)=>input.mode!=='find_buyers'||(
+      ['BUY','RFQ'].includes(r.intent) && (r.evidence?.discovered_via !== 'serpapi' ||
+        publicBuyerIntent(r.subject,r.raw_text) !== null)
+    ));
   return {records,coverage:{inspected:records.length,total:data.total,offset:data.offset,next_offset:data.next_offset,
     indexed:true,exhaustive:data.total<=data.limit}};
 }
@@ -60,7 +64,12 @@ export function discoveryBusinessFacts(input: Record<string, any>): Record<strin
 }
 
 export function publicSearchProfiles(mode: string, query: string, city?: string | null, kind?: MissionKind) {
-  const clean = query.replace(/"/g, "").trim();
+  const clean = redactPublicContacts(query).replace(/"/g, "").trim();
+  const buyerProduct = clean
+    .replace(/^(?:je (?:vends|veux vendre|souhaite vendre)|vendre|vente de|trouv(?:er|ez) des acheteurs (?:pour|de))\s*[:–-]?\s*/i, "")
+    .replace(/\s*[,;]?\s*(?:prix|budget|plancher)\s*[:=]?(?:\s+\d[\d.,\s]*(?:fcfa|cfa|xof|f)?)?\s*$/i, "")
+    .trim();
+  const searchTerm = mode === "find_buyers" ? buyerProduct.slice(0, 160) : `"${clean}"`;
   const where = [city, "Bénin"].filter(Boolean).join(" ");
   const sellIntent = '("à vendre" OR vente OR prix OR disponible OR arrivage OR boutique OR fournisseur)';
   const buyIntent = '("je cherche" OR "besoin de" OR "qui vend" OR "cherche fournisseur" OR "demande de cotation" OR RFQ OR "appel d\'offres")';
@@ -76,11 +85,11 @@ export function publicSearchProfiles(mode: string, query: string, city?: string 
     {key:'institutions', q:`${clean} ${intent} ${where} (site:gouv.bj OR site:apiex.bj OR site:cci.bj OR site:undp.org)`},
   ];
   const profiles = [
-    { key: "social", q: `"${clean}" ${intent} ${where} ${socialSites}` },
-    { key: "local", q: `"${clean}" ${intent} ${where} ${localBusinessSites}` },
+    { key: "social", q: `${searchTerm} ${intent} ${where} ${socialSites}` },
+    { key: "local", q: `${searchTerm} ${intent} ${where} ${localBusinessSites}` },
     {
       key: mode === "find_buyers" ? "b2b" : "commerce",
-      q: `"${clean}" ${intent} ${where} ${mode === "find_buyers" ? b2bSites : commerceSites}`,
+      q: `${searchTerm} ${intent} ${where} ${mode === "find_buyers" ? b2bSites : commerceSites}`,
     },
   ];
   return profiles;

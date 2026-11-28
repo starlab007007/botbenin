@@ -454,6 +454,7 @@ export async function globalNexusDiscovery(input: {
   budget_max?: number;
   limit?: number;
   refresh_external?: boolean;
+  sale_article_id?: string;
   all_sources?: boolean;
   use_paid_sources?: boolean;
   smart?: boolean;

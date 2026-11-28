@@ -40,7 +40,7 @@ describe("fenêtre de recherche du Chat", () => {
     expect(text).toContain("Analyse du marché");
     expect(text).toContain("Le choix de Bot");
     expect(text).toContain("Budget 300 000 F");
-    expect(document.querySelector('[data-testid="cards"]')?.textContent).toBe("3 fiches");
+    expect(document.querySelector('[data-testid="cards"]')?.textContent).toBe("2 fiches");
     const delegates = document.querySelectorAll("[data-delegate]");
     expect(delegates).toHaveLength(1);
     const button = delegates[0] as HTMLElement;
@@ -64,6 +64,37 @@ describe("fenêtre de recherche du Chat", () => {
     expect(document.querySelector('[data-testid="chat-market-brief"]')).toBeNull();
     expect(document.querySelector("[data-delegate]")).toBeNull();
   });
+
+  it("conserve le conseil de prix même si aucun acheteur ne ressort", async () => {
+    await render(search({ kind: "vendre", results: [],
+      priceReference: { asking_price: 300000, comparable_count: 3, low: 180000, median: 200000, high: 260000 },
+    }));
+    const brief = document.querySelector('[data-testid="seller-brief"]');
+    expect(brief?.textContent).toContain("Prix conseillé");
+    expect(brief?.textContent).toContain("Aucun acheteur correspondant");
+    expect(document.querySelector("[data-delegate]")).toBeNull();
+  });
+
+  it.each(["acheter", "vendre", "trouver", "demander", "service", "prestation", "opportunite"] as const)(
+    "sépare les origines des pistes dans le parcours %s", async kind => {
+      const sale = kind === "vendre";
+      const opportunity = kind === "opportunite";
+      const service = kind === "service" || kind === "prestation";
+      const goal = opportunity ? "Formation Excel" : service ? "Installation alarme" : "Ventilateur";
+      const rows = [
+        { id: "local-a", fabric_id: sale ? "buyer:local-a" : "article:local-a", source: "waouh_app" },
+        { id: "local-b", fabric_id: sale ? "buyer:local-b" : "article:local-b", source: "waouh_app" },
+        { id: "remote-a", fabric_id: "external:remote-a", source: "serpapi" },
+        { id: "remote-b", fabric_id: "external:remote-b", source: "serpapi" },
+      ].map((row, index) => ({ ...row, index: index + 1, title: goal, intent: sale ? "BUY" : opportunity ? "ANNOUNCE" : "SELL",
+        city: "Cotonou", evidence: { offer_kind: opportunity ? "announcement" : service ? "service" : "product" },
+      }));
+      await render(search({kind, goal, results: rows}));
+      const groups = [...document.querySelectorAll(".wsl-other-offers > summary")].map(node => node.textContent);
+      expect(groups).toEqual([expect.stringMatching(/^Sur WAOUH/), expect.stringMatching(/^Sources externes/)]);
+      expect(document.querySelectorAll(".wsl-pick, .wsl-buyer-pick")).toHaveLength(1);
+    }
+  );
 
   it("affiche toutes les photos réelles dans la galerie et permet de les parcourir", async () => {
     const value = search();

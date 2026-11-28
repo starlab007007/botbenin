@@ -1,3 +1,4 @@
+import 'live_discovery_origin.dart';
 import 'live_product_presentation.dart';
 import 'dart:async';
 import 'live_mission_domain.dart';
@@ -824,7 +825,7 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
+        if (liveOfferReachable(o) || (widget.missionKind != 'sale' && !_hasSource(o))) SizedBox(
           height: 40,
           child: FilledButton(
             onPressed: widget.actionBusy || o.fabricId.isEmpty ? null : () => widget.onContact(o),
@@ -841,7 +842,7 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
         ),
         if (!liveOfferReachable(o) && _hasSource(o))
           TextButton.icon(onPressed: () => _openSource(o), icon: const Icon(Icons.open_in_new, size: 15),
-            label: const Text('Voir l’annonce d’origine')),
+            label: Text(widget.missionKind == 'sale' ? 'Voir la demande d’origine' : 'Voir l’annonce d’origine')),
         const SizedBox(height: 6),
         Row(
           children: [
@@ -881,6 +882,10 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
       ],
     ),
   );
+  LiveDiscoveryOrigin _origin(NexusDiscoveryItem item) => liveDiscoveryOrigin(
+    fabricId: item.fabricId, source: item.sourceKey, sourceUrl: item.sourceUrl, articleId: item.articleId,
+  );
+
   bool _hasSource(NexusDiscoveryItem o) =>
       o.sourceUrl != null && ['http', 'https'].contains(Uri.tryParse(o.sourceUrl!)?.scheme);
   void _openSource(NexusDiscoveryItem o) =>
@@ -1155,6 +1160,8 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
                 .where((o) => choicePriceNeedsReview(o, eligible))
                 .toList(),
         shown = displayed.take(4).toList();
+    final alternatives = rows.isEmpty ? const <NexusDiscoveryItem>[]
+        : displayed.where((item) => item.fabricId != rows.first.fabricId).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1243,64 +1250,23 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
               ),
             ),
           const SizedBox(height: 12),
-          if (shown.length == 1)
-            _tile(shown.first, shown.first.fabricId == rows.first.fabricId, true)
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < shown.length; i += 2)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _tile(
-                            shown[i],
-                            shown[i].fabricId == rows.first.fabricId,
-                            false,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 17),
-                    child: Column(
-                      children: [
-                        for (var i = 1; i < shown.length; i += 2)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _tile(
-                              shown[i],
-                              shown[i].fabricId == rows.first.fabricId,
-                              true,
-                            ),
-                          ),
-                      ],
+          Text(_origin(rows.first).label, style: const TextStyle(fontSize: 12, color: avatarPremiumMuted)),
+          const SizedBox(height: 6),
+          _tile(rows.first, true, true),
+          for (final origin in LiveDiscoveryOrigin.values)
+            if (alternatives.any((item) => _origin(item) == origin))
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('${origin.label} · ${alternatives.where((item) => _origin(item) == origin).length}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                children: [
+                  for (final item in alternatives.where((item) => _origin(item) == origin))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _tile(item, false, true),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          if (rows.length > 4)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(
-                '${rows.length - 4} autres pistes compatibles',
-                style: const TextStyle(fontSize: 13),
+                ],
               ),
-              children: [
-                for (final o in displayed.skip(4))
-                  ListTile(
-                    title: Text(o.title, style: const TextStyle(fontSize: 13)),
-                    subtitle: Text(essentialPrice(o)),
-                    onTap: () => _detail(o),
-                  ),
-              ],
-            ),
         ] else
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),

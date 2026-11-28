@@ -107,6 +107,7 @@ class WaouhOfferCard extends StatelessWidget {
     this.city,
     this.verified = false,
     this.contactLabel,
+    this.sourceLabel,
     this.best = false,
     this.own = false,
     this.busy = false,
@@ -125,9 +126,9 @@ class WaouhOfferCard extends StatelessWidget {
   final String? photo;
   final List<String> photos;
   final Map<String,String> priorityFacts;
-  final String? city, contactLabel;
+  final String? city, contactLabel, sourceLabel;
   final bool verified, best, own, busy;
-  final VoidCallback onWant;
+  final VoidCallback? onWant;
   final VoidCallback? onBot;
   final VoidCallback? onDetails;
 
@@ -162,6 +163,8 @@ class WaouhOfferCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
+              if (sourceLabel != null)
+                Text(sourceLabel!, style: const TextStyle(fontSize: 12, color: _muted)),
               const SizedBox(height: 8),
               Row(children: [
                 if (showPriceTag) ...[WaouhPricePill(tag), const SizedBox(width: 8)],
@@ -180,11 +183,11 @@ class WaouhOfferCard extends StatelessWidget {
                 const Text('Votre annonce', style: TextStyle(fontWeight: FontWeight.w800, color: _muted))
               else
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch,children: [
-                  SizedBox(
+                  if (onWant != null) SizedBox(
                       height: 52,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF3EFFF), foregroundColor: const Color(0xFF281753), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
-                        onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant(); },
+                        onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant!(); },
                         icon: const Icon(Icons.favorite_rounded),
                         label: Text(actionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
                       ),

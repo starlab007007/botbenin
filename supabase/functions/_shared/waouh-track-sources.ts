@@ -37,6 +37,66 @@ export function needsMore(kind: MissionKind | null | undefined, count: number): 
   return count < trackRule(kind).minResults;
 }
 
+export type DiscoveryOrigin = "waouh" | "external" | "unknown";
+type DiscoveryLead = {
+  fabric_id?: string | null;
+  article_id?: string | null;
+  source_key?: string | null;
+  source?: unknown;
+  source_url?: string | null;
+};
+
+export function discoveryOrigin(lead: DiscoveryLead): DiscoveryOrigin {
+  const source = String(lead.source_key || lead.source || "").trim().toLowerCase();
+  if (lead.source_url) {
+    try {
+      const url = new URL(lead.source_url);
+      if (["https:", "http:"].includes(url.protocol) && url.hostname !== "bot.bj" && !url.hostname.endsWith(".bot.bj")) return "external";
+    } catch { /* classify using the indexed source */ }
+  }
+  if ((lead.fabric_id ?? "").startsWith("buyer:") ||
+      ["waouh_app", "waouh", "flutter", "mobile", "web", "chat"].includes(source)) return "waouh";
+  if (source && !["unknown", "nexus", "signal"].includes(source)) return "external";
+  const id = lead.fabric_id ?? "";
+  if (/^(?:external|signal|radar|catalog|scout):/.test(id)) return "external";
+  if (id.startsWith("article:") || lead.article_id || /^https?:\/\/(?:[^./]+\.)*bot\.bj(?:[/:?#]|$)/i.test(lead.source_url ?? "")) return "waouh";
+  return "unknown";
+}
+
+/** Keep both channels visible when the result limit would otherwise hide one. */
+export function selectBuyerLeads<T extends DiscoveryLead>(rows: T[], limit: number): T[] {
+  const selection = rows.slice(0, limit);
+  if (selection.length < 2) return selection;
+  const present = new Set(selection.map(discoveryOrigin));
+  for (const origin of ["waouh", "external"] as const) {
+    if (present.has(origin)) continue;
+    const other = rows.slice(limit).find(row => discoveryOrigin(row) === origin);
+    if (!other) continue;
+    let last = selection.length - 1;
+    while (last > 0) {
+      const existing = discoveryOrigin(selection[last]);
+      if (existing === "unknown" || selection.some((row, index) => index !== last && discoveryOrigin(row) === existing)) break;
+      last--;
+    }
+    if (last === 0) continue;
+    selection[last] = other;
+    present.add(origin);
+  }
+  return selection;
+}
+
+/** Search keywords are not evidence of a BUY/RFQ. Require intent in the source itself. */
+export function publicBuyerIntent(title: unknown, description: unknown): "BUY" | "RFQ" | null {
+  const subject = typeof title === "string" ? key(title).replace(/-/g, " ") : "";
+  const text = [title, description].filter((value): value is string => typeof value === "string")
+    .join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(?:comment|guide pour|conseils pour)\b/.test(subject)) return null;
+  if (/\b(?:avis d['’ ]appel d['’ ]offres|appel d['’ ]offres|demande de cotation|request for quotation|rfq)\b/.test(text)) return "RFQ";
+  if (/\b(?:a vendre|en vente|notre boutique|nos produits)\b/.test(subject)) return null;
+  return /\b(?:je (?:cherche|recherche|souhaite acheter|veux acheter)|nous (?:cherchons|recherchons|souhaitons acheter)|qui vend|recherche (?:de )?fournisseurs?|looking (?:to buy|for a supplier)|want to buy|buyer wanted to buy)\b/.test(text)
+    ? "BUY" : null;
+}
+
 /** Une opportunité sans échéance future n'est pas proposée ; les autres parcours tolèrent l'absence. */
 export function deadlineAcceptable(kind: MissionKind | null | undefined, deadline: number | null, now = Date.now()): boolean {
   if (deadline != null) return deadline > now;

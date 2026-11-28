@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'live_need_domain.dart';
+import 'live_discovery_origin.dart';
 
 // Vue du vendeur après publication : son prix face aux annonces comparables et les
 // acheteurs qui correspondent vraiment (mêmes règles que le web).
@@ -17,12 +18,12 @@ num? _amount(Object? value) {
 class LiveSellerVerdict {
   const LiveSellerVerdict({
     required this.tone, required this.label, required this.advice,
-    required this.asking, required this.median, required this.low, required this.high,
+    required this.asking, required this.median, required this.suggested, required this.low, required this.high,
     required this.count, required this.position,
   });
   /// 'low' | 'fair' | 'high'
   final String tone, label, advice;
-  final num asking, median, low, high;
+  final num asking, median, suggested, low, high;
   final int count, position;
 }
 
@@ -32,8 +33,8 @@ LiveSellerVerdict? liveSellerPriceVerdict(Map<String, dynamic>? reference) {
   final median = _amount(reference?['median']);
   final count = (_amount(reference?['comparable_count']) ?? 0).toInt();
   if (asking == null || median == null || count < 2) return null;
-  final low = _amount(reference?['low']) ?? (asking < median ? asking : median);
-  final high = _amount(reference?['high']) ?? (asking > median ? asking : median);
+  final low = _amount(reference?['low']) ?? median;
+  final high = _amount(reference?['high']) ?? median;
   final gap = (asking - median) / median;
   final tone = gap <= -0.1 ? 'low' : (gap >= 0.1 ? 'high' : 'fair');
   final percent = (gap.abs() * 100).round();
@@ -43,62 +44,59 @@ LiveSellerVerdict? liveSellerPriceVerdict(Map<String, dynamic>? reference) {
           ? 'Votre prix est $percent % sous le marché'
           : 'Votre prix est $percent % au-dessus du marché';
   final advice = tone == 'fair'
-      ? 'Vous pouvez le laisser tel quel : il se compare bien aux autres annonces.'
+      ? 'Gardez votre prix, proche des annonces comparables.'
       : tone == 'low'
-          ? 'Vous vendrez sans doute vite, mais vous pouvez demander davantage.'
-          : 'Attendez-vous à négocier, ou baissez un peu pour vendre plus vite.';
-  final floor = low < asking ? low : asking;
-  final ceiling = high > asking ? high : asking;
-  final span = ceiling - floor;
-  final position = span <= 0 ? 50 : (((asking - floor) / span) * 100).round();
+          ? 'Vous pouvez relever votre prix vers la médiane des annonces.'
+          : 'Pour limiter les écarts en négociant, rapprochez-vous de la médiane.';
+  final position = high > low
+      ? ((asking - low) / (high - low) * 100).round()
+      : asking == median ? 50 : asking < median ? 0 : 100;
   return LiveSellerVerdict(
     tone: tone, label: label, advice: advice,
-    asking: asking, median: median, low: floor, high: ceiling,
+    asking: asking, median: median, suggested: tone == 'fair' ? asking : median.round(), low: low, high: high,
     count: count, position: position.clamp(4, 96),
   );
 }
 
 class LiveSellerBrief {
-  const LiveSellerBrief({required this.buyers, required this.reachable, required this.inZone, this.verdict, this.priceNote});
+  const LiveSellerBrief({required this.buyers, required this.waouh, required this.external, required this.reachable, this.recommended, this.verdict, this.priceNote});
   final List<Map<String, dynamic>> buyers;
-  final int reachable, inZone;
+  final int waouh, external, reachable;
+  final Map<String, dynamic>? recommended;
   final LiveSellerVerdict? verdict;
   final String? priceNote;
 }
 
 bool _reachable(Map<String, dynamic> row) =>
-    const ['C2', 'C3', 'C4', 'C5'].contains('${row['contactability_level'] ?? 'C0'}');
-
-bool _sameCity(Map<String, dynamic> row, String? city) {
-  final a = '${row['city'] ?? ''}'.toLowerCase();
-  final b = (city ?? '').toLowerCase();
-  if (a.isEmpty || b.isEmpty) return false;
-  return a.contains(b) || b.contains(a);
-}
+    '${row['fabric_id'] ?? ''}'.startsWith('buyer:') ||
+    (row['contact_policy'] is Map && (row['contact_policy'] as Map)['can_auto_contact'] == true);
 
 LiveSellerBrief liveSellerBrief(
   List<Map<String, dynamic>> results, {
   Map<String, dynamic>? reference,
   String? city,
   String? query,
+  bool Function(Map<String, dynamic>)? contactAllowed,
 }) {
-  final buyers = (query ?? '').trim().isEmpty
-      ? results
-      : results.where((row) => liveMatchVerdict(query, row, place: city).acceptable).toList(growable: false);
+  final buyers = results.where((row) {
+    final intent = '${row['intent'] ?? ''}'.toUpperCase();
+    if (intent.isNotEmpty && intent != 'BUY' && intent != 'RFQ') return false;
+    return (query ?? '').trim().isEmpty || liveMatchVerdict(query, row, place: city).acceptable;
+  }).toList(growable: false);
   final verdict = liveSellerPriceVerdict(reference);
   final asking = _amount(reference?['asking_price']);
-  final count = (_amount(reference?['comparable_count']) ?? 0).toInt();
   final priceNote = verdict != null
       ? null
       : asking == null
           ? 'Ajoutez un prix pour que je le compare au marché.'
-          : count < 2
-              ? 'Aucune annonce comparable publiée : votre prix ne peut pas encore être situé.'
-              : null;
+          : 'Votre prix ne peut pas encore être situé. Trop peu d’annonces comparables.';
+  final reachable = buyers.where(contactAllowed ?? _reachable);
   return LiveSellerBrief(
     buyers: buyers,
-    reachable: buyers.where(_reachable).length,
-    inZone: buyers.where((row) => _sameCity(row, city)).length,
+    waouh: buyers.where((row) => liveResultOrigin(row) == LiveDiscoveryOrigin.waouh).length,
+    external: buyers.where((row) => liveResultOrigin(row) == LiveDiscoveryOrigin.external).length,
+    reachable: reachable.length,
+    recommended: reachable.firstOrNull ?? buyers.firstOrNull,
     verdict: verdict,
     priceNote: priceNote,
   );
@@ -109,14 +107,16 @@ class LiveSellerBriefCard extends StatelessWidget {
   const LiveSellerBriefCard({
     super.key,
     required this.brief,
-    this.city,
+    this.published = false,
+    this.onWatch,
     this.delegating = false,
     this.delegated = false,
     this.onDelegate,
     this.onFollow,
   });
   final LiveSellerBrief brief;
-  final String? city;
+  final bool published;
+  final VoidCallback? onWatch;
   final bool delegating, delegated;
   final VoidCallback? onDelegate, onFollow;
 
@@ -124,6 +124,7 @@ class LiveSellerBriefCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final verdict = brief.verdict;
     final buyers = brief.buyers;
+    final recommended = brief.recommended;
     if (verdict == null && buyers.isEmpty && brief.priceNote == null) return const SizedBox.shrink();
     const jade = Color(0xFF087E70);
     final toneColor = verdict == null
@@ -143,10 +144,10 @@ class LiveSellerBriefCard extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Votre annonce est en ligne', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(published ? 'Votre annonce est en ligne' : 'Votre vente', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                 Text(
                   buyers.isEmpty
-                      ? 'Je cherche des acheteurs pour vous'
+                      ? 'Aucun acheteur correspondant pour le moment'
                       : '${buyers.length} acheteur${buyers.length > 1 ? 's' : ''} possible${buyers.length > 1 ? 's' : ''}',
                   style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
@@ -199,55 +200,46 @@ class LiveSellerBriefCard extends StatelessWidget {
               Text(liveSellerMoney(verdict.high), style: const TextStyle(fontSize: 10.5, color: Colors.black45)),
             ]),
             const SizedBox(height: 8),
-            Text(verdict.advice, style: const TextStyle(fontSize: 12.5, height: 1.5, color: Colors.black87)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(color: jade.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(14)),
-              child: Row(children: [
-                const Icon(Icons.sell_outlined, size: 18, color: jade),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Prix conseillé : ${liveSellerMoney((verdict.median / 100).round() * 100)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: jade))),
-                Text('${liveSellerMoney(verdict.low)} – ${liveSellerMoney(verdict.high)}', style: const TextStyle(fontSize: 10.5, color: Colors.black45)),
-              ]),
-            ),
+            Wrap(spacing: 14, runSpacing: 4, children: [
+              Text('Votre prix ${liveSellerMoney(verdict.asking)}', style: const TextStyle(fontSize: 12)),
+              Text('Prix conseillé ${liveSellerMoney(verdict.suggested)}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: jade)),
+            ]),
+            const SizedBox(height: 4),
+            Text(verdict.advice, style: const TextStyle(fontSize: 12, color: Colors.black54)),
           ],
           if (brief.priceNote != null) ...[
             const SizedBox(height: 10),
             Text(brief.priceNote!, style: const TextStyle(fontSize: 12.5, height: 1.5, color: Colors.black54)),
           ],
-          if (buyers.isNotEmpty) ...[
-            const Divider(height: 22),
-            Row(children: [
-              _Stat(label: 'Acheteurs', value: '${buyers.length}'),
-              _Stat(label: 'Joignables', value: '${brief.reachable}/${buyers.length}'),
-              _Stat(label: 'Votre zone', value: (city ?? '').trim().isEmpty ? '—' : '${brief.inZone}/${buyers.length}'),
-            ]),
+          const Divider(height: 22),
+          Row(children: [
+            _Stat(label: 'Sur WAOUH', value: '${brief.waouh}'),
+            _Stat(label: 'Sources externes', value: '${brief.external}'),
+            _Stat(label: 'Joignables', value: '${brief.reachable}'),
+          ]),
+          if (recommended != null && onDelegate != null) ...[
             const SizedBox(height: 10),
-            if (delegated)
-              OutlinedButton.icon(
-                onPressed: onFollow,
-                icon: const Icon(Icons.timeline_outlined, size: 18),
-                label: const Text('Bot s’en occupe · Suivre'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: delegating ? null : onDelegate,
-                icon: delegating
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.handshake_outlined, size: 18),
-                label: Text(buyers.length > 1
-                    ? 'Confier la vente à Bot · ${buyers.length > 4 ? 4 : buyers.length} acheteurs'
-                    : 'Confier la vente à Bot'),
-              ),
-          ] else
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'Votre annonce reste visible. Dites-moi « Bot, occupe-t’en » et je cherche des acheteurs en continu, puis je vous préviens.',
-                style: const TextStyle(fontSize: 12.5, height: 1.5, color: Colors.black54),
-              ),
-            ),
+            Text('Acheteur recommandé · ${liveResultOrigin(recommended).label}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            Text('${recommended['title'] ?? recommended['subject'] ?? 'Demande d’achat'}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+          if (delegated || onDelegate != null || onWatch != null) const SizedBox(height: 10),
+          if (delegated)
+            OutlinedButton.icon(
+              onPressed: onFollow,
+              icon: const Icon(Icons.timeline_outlined, size: 18),
+              label: const Text('Bot s’en occupe · Suivre'),
+            )
+          else if (brief.reachable > 0 && onDelegate != null)
+            FilledButton.icon(
+              onPressed: delegating ? null : onDelegate,
+              icon: const Icon(Icons.handshake_outlined, size: 18),
+              label: const Text('Confier la vente à Bot'),
+            )
+          else if (onWatch != null)
+            OutlinedButton(onPressed: delegating ? null : onWatch, child: const Text('Activer la veille acheteurs')),
         ]),
       ),
     );

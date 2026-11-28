@@ -1,10 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waouh_app_native/live/live_need_domain.dart';
 import 'package:waouh_app_native/live/live_seller_brief.dart';
+import 'package:waouh_app_native/live/live_discovery_origin.dart';
 
 const phone = {'subject': 'Galaxy S25 - Cell Phones - Cotonou, Benin', 'category': 'Smartphone', 'brand': 'Samsung', 'model': 'S25'};
 
 void main() {
+  test('l’origine publique reste externe après import et la provenance manquante reste explicite', () {
+    expect(liveDiscoveryOrigin(fabricId: 'buyer:member'), LiveDiscoveryOrigin.waouh);
+    expect(liveDiscoveryOrigin(fabricId: 'article:local'), LiveDiscoveryOrigin.waouh);
+    expect(liveDiscoveryOrigin(fabricId: 'article:imported', source: 'waouh_app',
+      sourceUrl: 'https://example.org/piste'), LiveDiscoveryOrigin.external);
+    expect(liveDiscoveryOrigin(source: 'partner'), LiveDiscoveryOrigin.external);
+    expect(liveDiscoveryOrigin(source: 'nexus'), LiveDiscoveryOrigin.unknown);
+  });
+
   test('le domaine du besoin est lu dans ses mots', () {
     expect(liveNeedDomain('un travail de secrétaire'), 'job');
     expect(liveNeedDomain('maison à louer'), 'property');
@@ -37,6 +47,8 @@ void main() {
   test('vente : le prix demandé est situé face au marché', () {
     final high = liveSellerPriceVerdict({'asking_price': 30000, 'comparable_count': 5, 'low': 18000, 'median': 20000, 'high': 26000});
     expect(high?.tone, 'high');
+    expect(high?.suggested, 20000);
+    expect(high?.high, 26000);
     expect(high?.label, contains('au-dessus du marché'));
     final low = liveSellerPriceVerdict({'asking_price': 12000, 'comparable_count': 4, 'low': 12000, 'median': 20000, 'high': 26000});
     expect(low?.tone, 'low');
@@ -62,16 +74,19 @@ void main() {
   test('vente : seuls les acheteurs correspondants sont retenus', () {
     final brief = liveSellerBrief(
       [
-        {'id': 'a', 'fabric_id': 'a', 'title': 'Je cherche un ventilateur', 'city': 'Cotonou', 'contactability_level': 'C3'},
+        {'id': 'a', 'fabric_id': 'buyer:a', 'title': 'Je cherche un ventilateur', 'city': 'Cotonou'},
+        {'id': 'ext', 'fabric_id': 'external:ext', 'intent': 'RFQ', 'title': 'Demande de cotation pour un ventilateur'},
+        {'id': 'ad', 'fabric_id': 'external:ad', 'intent': 'SELL', 'title': 'Ventilateur à vendre'},
         {'id': 'b', 'fabric_id': 'b', 'title': 'gommage corps et visage', 'city': 'Cotonou'},
         {'id': 'c', 'fabric_id': 'c', 'title': 'Je cherche un travail de secrétaire', 'city': 'Cotonou'},
       ],
       query: 'Je vends : ventilateur',
       city: 'Cotonou',
     );
-    expect(brief.buyers.map((b) => b['id']).toList(), ['a']);
+    expect(brief.buyers.map((b) => b['id']).toList(), ['a', 'ext']);
     expect(brief.reachable, 1);
-    expect(brief.inZone, 1);
+    expect(brief.waouh, 1);
+    expect(brief.external, 1);
     expect(liveSellerBrief([], reference: {'asking_price': 12000, 'comparable_count': 1}).priceNote, contains('ne peut pas encore être situé'));
   });
 }

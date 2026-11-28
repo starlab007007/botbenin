@@ -6,6 +6,8 @@
 //
 // Fichier sans dépendance d'interface : uniquement des fonctions pures, testées.
 
+import 'live_need_domain.dart';
+
 /// Demande guidée prête à partir dans le Chat.
 class LiveGuidedAsk {
   const LiveGuidedAsk({
@@ -388,7 +390,8 @@ class _Scored {
 
 /// Repères de prix, zone, vendeurs joignables, choix de Bot et comparaison, calculés à partir
 /// des seules fiches reçues. Une information absente reste « à confirmer ».
-LiveChatBrief liveChatMarketBrief(List<Map<String, dynamic>> rows, {String? city, int? budget, String? kind}) {
+LiveChatBrief liveChatMarketBrief(List<Map<String, dynamic>> rows, {String? city, int? budget, String? kind, String? query,
+    bool Function(Map<String, dynamic>)? contactAllowed}) {
   final specialized = ['opportunite','service','prestation'].contains(kind);
   Map evidence(Map row)=>row['evidence'] is Map?row['evidence'] as Map:const {};
   String field(Map row,String key)=>'${row[key]??evidence(row)[key]??''}'.trim();
@@ -408,28 +411,39 @@ LiveChatBrief liveChatMarketBrief(List<Map<String, dynamic>> rows, {String? city
     final delegateId = liveBriefDelegateId(row);
     final inZone = liveBriefSameZone('${row['city'] ?? ''}', city);
     final bool? within = max != null && price != null ? price <= max : null;
-    final reachable = delegateId != null || _hasContact(row);
+    final reachable = contactAllowed?.call(row) ?? (delegateId != null || _hasContact(row));
     final int? gapPct = price != null && median != null && median > 0
         ? (((price - median) / median) * 100).round()
         : null;
     var score = 0.0;
+    if ((query ?? '').trim().isNotEmpty) {
+      score += liveMatchVerdict(query, row, place: city).exact ? 45 : -25;
+    }
     if (within == true) score += 30;
     if (within == false) score -= 40;
     if (inZone) score += 22;
     if (reachable) score += 18;
     if (delegateId != null) score += 6;
-    if (liveBriefPhoto(row) != null) score += 8;
-    if(specialized){final keys=kind=='opportunite'?['conditions','deadline','organization','required_documents']:kind=='service'?['scope','price_basis','warranty','qualifications']:['scope','delivery_days','deliverables','total_cost'];score+=keys.where((k)=>field(row,k).isNotEmpty).length*12;} else if (price == null) {
-      score -= 12;
-    } else if (median != null && median > 0) {
-      final gap = (price - median) / median;
-      // Un prix très inférieur au marché n'est pas un avantage : il demande une vérification.
-      if (gap < -0.5) {
-        // Jamais retenu en premier choix : prix suspect à vérifier.
-        score -= 60;
-      } else {
-        final bonus = -gap * 30;
-        score += bonus > 15 ? 15 : (bonus < -15 ? -15 : bonus);
+    if (kind == 'trouver' || kind == 'demander') {
+      final available = (row['in_stock'] ?? evidence(row)['in_stock']) == true ||
+        const ['available', 'in_stock'].contains(field(row, 'availability')) ||
+        const ['available', 'in_stock'].contains(field(row, 'stock_status'));
+      if (kind == 'trouver' && available) score += 24;
+      if (kind == 'demander' && ['conditions', 'scope', 'response'].any((key) => field(row, key).isNotEmpty)) score += 18;
+    } else {
+      if (liveBriefPhoto(row) != null) score += 8;
+      if(specialized){final keys=kind=='opportunite'?['conditions','deadline','organization','required_documents']:kind=='service'?['scope','price_basis','warranty','qualifications']:['scope','delivery_days','deliverables','total_cost'];score+=keys.where((k)=>field(row,k).isNotEmpty).length*12;} else if (price == null) {
+        score -= 12;
+      } else if (median != null && median > 0) {
+        final gap = (price - median) / median;
+        // Un prix très inférieur au marché n'est pas un avantage : il demande une vérification.
+        if (gap < -0.5) {
+          // Jamais retenu en premier choix : prix suspect à vérifier.
+          score -= 60;
+        } else {
+          final bonus = -gap * 30;
+          score += bonus > 15 ? 15 : (bonus < -15 ? -15 : bonus);
+        }
       }
     }
     scored.add(_Scored(
@@ -449,6 +463,9 @@ LiveChatBrief liveChatMarketBrief(List<Map<String, dynamic>> rows, {String? city
   }
   // À pertinence égale, l'ordre reçu du moteur est conservé.
   scored.sort((a, b) {
+    if ((a.row.withinBudget == false) != (b.row.withinBudget == false)) {
+      return a.row.withinBudget == false ? 1 : -1;
+    }
     final byScore = b.score.compareTo(a.score);
     return byScore != 0 ? byScore : a.order.compareTo(b.order);
   });
