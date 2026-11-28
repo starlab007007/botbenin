@@ -1,3 +1,4 @@
+import { whatsappPreferenceHash } from "../_shared/waouh-whatsapp-preferences.ts";
 import { consentAllows, permitsExternalWhatsApp, purposeFromPayload, roomGuestBasisAllowed } from "../_shared/waouh-external-contact-permission.ts";
 import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import {avatarAccountPaused} from "../_shared/waouh-automatic-mission.ts";
@@ -723,8 +724,7 @@ Deno.serve(async (req) => {
           skipped++;
           continue;
         }
-        // Premier message : démarcher exige un accord explicite ; répondre à l'offre publiée par ce
-        // contact est permis pour un professionnel public ou un contact qui a déjà écrit.
+        // Le premier message sortant exige une autorisation enregistrée.
         const contactId = typeof it.payload?.contact_id === "string" ? it.payload.contact_id : null;
         const { data: contactConsent, error: consentError } = contactId
           ? await sb.from("waouh_entity_contacts").select("consent_state").eq("id", contactId).maybeSingle()
@@ -861,6 +861,25 @@ Deno.serve(async (req) => {
         if(!pauseReadError&&pauseMandate?.owner_id){try{paused=await avatarAccountPaused(sb,pauseMandate.owner_id);}catch{/* Retry without sending. */}}
         if(pauseMandate?.owner_id&&!await modulePolicyAllowed(sb,['missions','avatar','nexus','whatsapp'],pauseMandate.owner_id,true))paused=true;
         if(paused){await sb.from('waouh_outbound_queue').update({status:'pending',attempts:it.attempts,next_attempt_at:new Date(Date.now()+60_000).toISOString(),last_error:'avatar_paused'}).eq('id',it.id).eq('status','sending');skipped++;continue;}
+      }
+
+      if (requiresWaha && (it.template === "nexus_discovery_outreach" ||
+        (it.template === "deal_room_guest_outreach" && !it.payload?.courier_delivery) ||
+        it.template === "radar_buyer_outreach")) {
+        const hash = await whatsappPreferenceHash(String(it.to_phone));
+        const preference = hash
+          ? await sb.from("waouh_whatsapp_preferences").select("state").eq("phone_hash", hash).maybeSingle()
+          : {data: null, error: true};
+        if (preference.error || preference.data?.state === "revoked") {
+          await sb.from("waouh_outbound_queue").update({
+            status: preference.error ? "pending" : "failed",
+            attempts: it.attempts,
+            next_attempt_at: preference.error ? new Date(Date.now() + 60_000).toISOString() : null,
+            last_error: preference.error ? "contact_permission_lookup_failed" : "contact_permission_unavailable",
+          }).eq("id", it.id).eq("status", "sending");
+          skipped++;
+          continue;
+        }
       }
 
       // A queued message is not an irrevocable permission: recheck immediately before dispatch.

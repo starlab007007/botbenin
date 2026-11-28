@@ -141,6 +141,7 @@ const WaouhMissionsPage = lazy(() => import("./pages/waouh/WaouhMissionsPage"));
 const WaouhPremiumJourneyPage = lazy(() => import("./pages/waouh/WaouhPremiumJourneyPage"));
 const WaouhAiHubPage = lazy(() => import("./pages/waouh/WaouhAiHubPage"));
 const WaouhRadarMapPage = lazy(() => import("./pages/waouh/WaouhRadarMapPage"));
+const WaouhNetworkPage = lazy(() => import("./pages/waouh/WaouhNetworkPage"));
 const WaouhMatchDeepLinkPage = lazy(() => import("./pages/waouh/WaouhMatchDeepLinkPage"));
 const WaouhAgentInsightsPage = lazy(() => import("./pages/waouh/WaouhAgentInsightsPage"));
 const WaouhAgentCataloguePage = lazy(() => import("./pages/waouh/WaouhAgentCataloguePage"));
@@ -309,6 +310,7 @@ const AppContent = () => {
                     <Route path="/docs/architecture" element={<FlutterParityGate><ArchitecturePage /></FlutterParityGate>} />
                     <Route path="/app/docs/architecture" element={<FlutterParityGate><ArchitecturePage /></FlutterParityGate>} />
 
+                    <Route path="/reseau-waouh" element={<WaouhNetworkPage />} />
                     <Route path="/pricing" element={<PricingPage />} />
                     <Route path="/payment-history" element={<PaymentHistoryPage />} />
                     <Route path="/faq" element={<FAQPage />} />

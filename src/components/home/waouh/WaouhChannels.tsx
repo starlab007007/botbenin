@@ -51,6 +51,8 @@ export const WaouhChannels: React.FC = () => {
         </div>
       </div>
 
+      <Link to="/reseau-waouh" className="mb-4 inline-flex text-sm font-semibold" style={{ color: "hsl(var(--home-accent))" }}>Rejoindre le réseau WAOUH</Link>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4">
         {channels.map((c, i) => {
           const Icon = c.icon;

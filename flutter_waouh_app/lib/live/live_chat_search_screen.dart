@@ -19,6 +19,7 @@ import 'live_product_data.dart' show liveProductPhotos;
 import 'live_product_presentation.dart' show showLiveProductDetails;
 import 'live_nexus_find_panel.dart' show LiveReasoningFeed;
 import 'live_nexus_service.dart';
+import 'live_network_invite.dart';
 import 'live_reasoning.dart';
 import 'live_theme.dart';
 import 'live_widgets.dart';
@@ -682,6 +683,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
               ),
               const SizedBox(height: 16),
             ],
+            if (_sell) const LiveNetworkInvite(),
             if (rows.isEmpty && !_sell && reply.meta['actions'] is List &&
                 (reply.meta['actions'] as List).isNotEmpty)
               LiveMessageBubble(

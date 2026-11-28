@@ -356,6 +356,7 @@ export async function guardianHandle(
     return json({ ok: true });
   }
   if (action === "snapshot") {
+    const commerce = rpc(sb, "waouh_guardian_external_commerce").catch(() => null);
     const responses = await Promise.all([
       sb.from("waouh_guardian_settings").select(
         "auto_repair_enabled,alerts_enabled,activated_at,maintenance_until",
@@ -389,6 +390,7 @@ export async function guardianHandle(
         guidance: guidance(i.component),
       })),
       actions,
+      external_commerce: await commerce,
       generated_at: new Date().toISOString(),
     });
   }

@@ -10,6 +10,7 @@ MIGRATIONS=[
     ('20261029014011','waouh_guardian',"to_regclass('public.waouh_guardian_settings') is not null"),
     ('20261029081414','waouh_guardian_autonomy',"exists(select 1 from information_schema.columns where table_schema='public' and table_name='waouh_guardian_incidents' and column_name='notified_states')"),
     ('20261124221419','waouh_collector_resume_health',"to_regclass('public.waouh_collection_active_jobs') is not null and to_regclass('public.waouh_collection_open_attempts') is not null and exists(select 1 from cron.job where jobname='waouh-collection-worker-1m' and command like '%timeout_milliseconds := 180000%')"),
+    ('20261128193000','waouh_guardian_external_commerce',"to_regclass('public.waouh_whatsapp_preferences') is not null and to_regprocedure('public.waouh_guardian_external_commerce()') is not null"),
 ]
 def literal(value): return "'"+value.replace("'","''")+"'"
 def apply(version,name,installed):

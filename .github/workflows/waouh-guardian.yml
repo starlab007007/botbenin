@@ -2,10 +2,10 @@ name: BOT WAOUH GUARDIAN
 on:
   push:
     branches: [prod]
-    paths: ['scripts/guardian/**','scripts/tests/waouh-guardian-db.mjs','supabase/functions/waouh-health-check/**','supabase/functions/_shared/waouh-guardian*','supabase/migrations/*guardian*','.github/workflows/waouh-guardian.yml']
+    paths: ['scripts/guardian/**','scripts/tests/waouh-guardian-db.mjs','scripts/tests/waouh-external-commerce-db.mjs','supabase/functions/waouh-health-check/**','supabase/functions/_shared/waouh-guardian*','supabase/migrations/*guardian*','.github/workflows/waouh-guardian.yml']
   pull_request:
     branches: [prod]
-    paths: ['scripts/guardian/**','scripts/tests/waouh-guardian-db.mjs','supabase/functions/waouh-health-check/**','supabase/functions/_shared/waouh-guardian*','supabase/migrations/*guardian*','.github/workflows/waouh-guardian.yml']
+    paths: ['scripts/guardian/**','scripts/tests/waouh-guardian-db.mjs','scripts/tests/waouh-external-commerce-db.mjs','supabase/functions/waouh-health-check/**','supabase/functions/_shared/waouh-guardian*','supabase/migrations/*guardian*','.github/workflows/waouh-guardian.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,7 @@ jobs:
       - run: npm ci --legacy-peer-deps --no-audit --no-fund
       - run: npm install --no-save --package-lock=false --legacy-peer-deps vite@5.4.21 vitest@2.1.9
       - run: node scripts/tests/waouh-guardian-db.mjs
+      - run: node scripts/tests/waouh-external-commerce-db.mjs
       - run: python3 -m unittest discover -s scripts/guardian -p 'test_*.py' -v
       - run: npx vitest run src/lib/guardian src/hooks/useNotifications.test.tsx
       - uses: denoland/setup-deno@v2
