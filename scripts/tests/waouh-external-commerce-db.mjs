@@ -25,6 +25,8 @@ await db.exec(`
     id uuid, entity_id uuid, source_key text, intent text, status text default 'active',
     observed_at timestamptz default now(), expires_at timestamptz
   );
+  create function public.waouh_room_guest_actor() returns uuid language sql as
+  $$select '00000000-0000-4000-8000-0000000ae01e'::uuid$$;
   create table public.waouh_convergence_components (id uuid, kind text, provider_id uuid);
   create table public.waouh_deal_room_links (
     id uuid, source_ref text, owner_id uuid, mandate jsonb default '{}', control_mode text default 'manual',
@@ -101,6 +103,7 @@ await db.query("insert into public.waouh_convergence_components(id,kind) values 
 await db.query("insert into public.waouh_deal_room_links(id,source_ref,owner_id,mandate_revision) values ($1,'sale:article:external:'||$4::text,$6,1),($2,'external:'||$5::text,$6,1),($3,'external:'||$5::text,$6,0)", [sale, buy, service, otherSignal, signal, actor]);
 await db.query("insert into public.waouh_room_events values ($1,'delegate',$3),($2,'delegate',$3)", [sale, buy, actor]);
 await db.query("insert into public.waouh_outbound_queue values ('deal_room_guest_outreach','sent',null,now(),jsonb_build_object('room_id',$1::uuid,'first_contact',true,'room_delivery_status','delivered')),('deal_room_guest_outreach','sent',null,now(),jsonb_build_object('room_id',$2::uuid,'first_contact',true)),('deal_room_guest_outreach','failed','contact_permission_unavailable',null,jsonb_build_object('room_id',$3::uuid,'first_contact',true))", [sale, buy, service]);
+await db.query("update public.waouh_convergence_components set provider_id=public.waouh_room_guest_actor() where id in ($1,$2)", [sale, buy]);
 await db.query("insert into public.waouh_room_guests values ($1,now(),now())", [sale]);
 await db.query("insert into public.waouh_convergence_agreements values (gen_random_uuid(),$1,'accepted')", [sale]);
 const rooms = (await stats()).rooms;
@@ -108,6 +111,8 @@ assert.equal(rooms.find(row => row.journey === "sell").agreed, 1);
 assert.equal(rooms.find(row => row.journey === "sell").control, "bot");
 assert.equal(rooms.find(row => row.journey === "product").delivered, 0);
 assert.equal(rooms.find(row => row.journey === "product").sent, 1);
+assert.equal(rooms.find(row => row.journey === "product").connected, 0);
+assert.equal(rooms.find(row => row.journey === "sell").connected, 1);
 assert.equal(rooms.find(row => row.journey === "service").blocked, 1);
 assert.equal(rooms.find(row => row.journey === "service").control, "manual");
 

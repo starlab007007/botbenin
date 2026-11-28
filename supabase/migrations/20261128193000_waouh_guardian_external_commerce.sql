@@ -170,7 +170,8 @@ with signal_rows as (
     case when r.mandate_revision>0 and (r.control_mode='bot' or ev.delegated) then 'bot' else 'manual' end as control,
     r.control_mode='paused' as paused,
     r.blocked_reason is not null or coalesce(q.permission_blocked,false) as blocked,
-    g.joined_at is not null or r.provider_id is not null as connected,
+    (g.joined_at is not null or g.last_inbound_at is not null or ev.response
+      or (r.provider_id is not null and r.provider_id<>public.waouh_room_guest_actor())) as connected,
     coalesce(q.sent,false) as sent,
     coalesce(q.delivered,false) as delivered,
     coalesce(q.failed,false) as failed,
