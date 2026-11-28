@@ -1156,7 +1156,7 @@ Deno.serve(async (req) => {
       };
       const preference = whatsappPreference(text);
       if (preference) {
-        if (!/^\+?[1-9]\d{7,14}$/.test(phone)) {
+        if (!phone || !/^\+?[1-9]\d{7,14}$/.test(phone)) {
           return await respond("Votre numéro WhatsApp n’a pas pu être confirmé. Réessayez depuis le lien WAOUH.");
         }
         const state = await recordWhatsAppPreference(sb, phone, wahaMessageId(raw.payload) || inboundMessageId || "", preference);
