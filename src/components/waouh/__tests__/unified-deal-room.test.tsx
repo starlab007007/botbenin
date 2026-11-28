@@ -18,8 +18,6 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();});
 async function mount(path='/?room_id=room'){await act(async()=>root.render(<MemoryRouter initialEntries={[path]}><Page/></MemoryRouter>));}
 async function clickLast(text:string){const all=[...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()===text);expect(all.length).toBeGreaterThan(0);await act(async()=>all[all.length-1].click());}
 async function click(text:string){const button=[...host.querySelectorAll('button')].find(b=>b.textContent?.trim()===text);expect(button).toBeTruthy();await act(async()=>button!.click());}
-// The receipt confirmation opens a small panel (optional note/photo) before submitting,
-// so its submit button shares the same label as the button that opened the panel.
 async function confirmReceiptPanel(text:string){const sheet=host.querySelector('.wr-sheet');expect(sheet).toBeTruthy();const button=[...sheet!.querySelectorAll('button')].find(b=>b.textContent?.trim()===text);expect(button).toBeTruthy();await act(async()=>button!.click());}
 it('takes over the same room before allowing a manual message, keeping the history',async()=>{
  let current={...base};mocks.call.mockImplementation(async(action)=>{if(action==='takeover')current={...current,control_mode:'manual',mandate_revision:3};return current;});
@@ -72,7 +70,7 @@ it('keeps buyer closure pending until evidence and the other participant confirm
   return current;
  });
  await mount();expect(host.textContent).not.toContain('Confirmer la clôture');
- await click('Confirmer la réception');await confirmReceiptPanel('Confirmer la réception');await click('J’ai effectué le paiement');
+ await click('Confirmer la réception');await confirmReceiptPanel('J’ai reçu');await click('J’ai effectué le paiement');
  expect(host.textContent).not.toContain('Confirmer la clôture');
  current={...current,evidence:{...current.evidence,payment_received_at:'ok'},allowed_actions:['complete']};
  await click('Actualiser');await click('Confirmer la clôture');
@@ -130,16 +128,33 @@ it('shows a short server flow and progressively discloses the conversation',asyn
  expect(host.querySelectorAll('.wr-guide-action')).toHaveLength(1);
 });
 
-it('shows one primary task at a time from the server receipt and closure snapshots',async()=>{
+it('shows a short receipt, payment and closure sequence with one main action',async()=>{
  const state=(name:string)=>{const f=guideCases.find(f=>f.name===name)!;return {...base,buyer:true,...f.room,title:'Téléphone',current_offer_version:(f.room as any).agreement?.version??0,guidance:f.guidance};};
  let current=state('receipt');
- mocks.call.mockImplementation(async(action)=>{if(action==='receipt')current=state('payment_report');if(action==='payment_report')current=state('wait_payment');return current;});
- await mount();expect(host.querySelector('.wr-guide-task')?.textContent).toContain('Confirmer la réception');
- expect([...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Confirmer la réception')).toHaveLength(1);
- await click('Confirmer la réception');await confirmReceiptPanel('Confirmer la réception');expect(host.querySelector('.wr-guide-task')?.textContent).toContain('Déclarer le paiement effectué');
- await click('J’ai effectué le paiement');expect(host.querySelector('.wr-guide-task')?.textContent).toContain('Confirmation du paiement attendue');
- expect(host.querySelector('.wr-guide-action')).toBeNull();expect(host.textContent).not.toContain('Parcours terminé');
- current=state('completed');await click('Actualiser');expect(host.textContent).toContain('Parcours terminé');
+ mocks.call.mockImplementation(async(action)=>{
+  if(action==='receipt')current=state('payment_report');
+  if(action==='payment_report')current=state('wait_payment');
+  if(action==='complete')current=state('wait_closure');
+  return current;
+ });
+ await mount();expect(host.querySelector('.wr-guide-task')?.textContent).toBe('Réception à confirmer');
+ expect(host.querySelectorAll('.wr-guide-action')).toHaveLength(1);
+ await click('Confirmer la réception');
+ expect(host.querySelector('.wr-sheet details')?.hasAttribute('open')).toBe(false);
+ expect(mocks.call.mock.calls.some(([action])=>action==='receipt')).toBe(false);
+ await confirmReceiptPanel('J’ai reçu');
+ expect(host.querySelector('.wr-guide-task')?.textContent).toBe('Paiement à déclarer');
+ await click('J’ai payé');
+ expect(host.querySelector('.wr-guide-task')?.textContent).toBe('Paiement en attente');
+ expect(host.querySelector('.wr-guide-action')).toBeNull();
+ current=state('closure');await click('Actualiser');await click('Clôturer');
+ expect(host.querySelector('.wr-guide-task')?.textContent).toBe('En attente de l’autre partie');
+ expect(host.querySelector('.wr-guide-action')).toBeNull();
+ current=state('completed');await click('Actualiser');
+ expect(host.querySelector('.wr-guide-task')?.textContent).toBe('Échange clôturé');
+ expect(host.querySelector('.wr-journey-progress')).toBeNull();
+ expect(host.querySelector('.wr-compact-agreement')).toBeNull();
+ expect(host.querySelector('.wr-journey-rating')?.textContent).toBe('Donner un avis');
 });
 
 it('freezes the reviewed version and requires another review if the server conditions change',async()=>{
