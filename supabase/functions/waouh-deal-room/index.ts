@@ -2,6 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.49.8';
 import {notifyInApp} from '../_shared/waouh-avatar-inapp.ts';
 import {getRequestUser,jsonResponse,waouhCorsHeaders} from '../_shared/waouh-auth.ts';
 import {productSnapshot} from '../_shared/waouh-product-presentation.ts';
+import {roomFlow} from '../_shared/waouh-room-flow.ts';
 import {choiceCost} from '../_shared/waouh-offer-choice.ts';
 import {resultKind} from '../_shared/waouh-convergence-contract.ts';
 import {compareMarketPrice} from '../_shared/waouh-price.ts';
@@ -33,6 +34,7 @@ async function includeOutreachState(sb: any, data: any) {
 }
 
 async function includeAgreementTotal(sb: any, data: any) {
+ if(data?.deal_room_id)data.flow=roomFlow(data);
  const terms = data?.agreement?.terms;
  if (!terms || !data.deal_room_id) return;
  const {data: component, error} = await sb.from('waouh_convergence_components')

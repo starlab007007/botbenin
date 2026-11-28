@@ -21,20 +21,13 @@ export function offerPrimaryLabel(kind?: MissionKind | string | null): string {
 }
 
 /**
- * Lien vers le Deal Room existant pour une offre. Achat et service : le panneau de
- * proposition de prix s'ouvre aussitôt (prérempli avec le prix annoncé quand il est
- * connu). Opportunité : le Deal Room suit son propre parcours de dossier.
+ * Ouvre la Deal Room dans le Chat avec la référence de l'offre et le type de parcours.
+ * La prochaine décision vient ensuite du serveur.
  */
 export function offerDealRoomPath(result: Pick<NexusDiscoveryResult, "fabric_id" | "price_min" | "price_max">, kind?: MissionKind | string | null, saleArticleId?: string): string {
   const params = new URLSearchParams({ fabric_id: result.fabric_id, unified: "1" });
   if (saleArticleId) params.set("sale_article_id", saleArticleId);
   if (kind === "opportunity") params.set("kind", "opportunity");
-  else if (kind === "sale") params.set("propose", "1");
-  else {
-    const price = result.price_min ?? result.price_max;
-    if (price != null && Number.isFinite(Number(price))) params.set("offer", String(Math.round(Number(price))));
-    else params.set("propose", "1");
-  }
   return `/app/chat?${params}`;
 }
 
@@ -70,8 +63,7 @@ type Shared = {
 };
 
 /**
- * Actions d'une offre : une action principale (Intéressé → Deal Room avec proposition
- * de prix) et deux discrètes (confier cette offre à Bot, voir les détails).
+ * Actions d'une offre : une action principale (Intéressé → Deal Room) et deux discrètes (confier cette offre à Bot, voir les détails).
  * La vente garde son parcours de contact existant (`saleAction`).
  */
 export function WaouhOfferActions({ result, alternates, onDetails, saleAction, contactAction, primaryOnly = false, primaryLabel, ...shared }: Shared & {

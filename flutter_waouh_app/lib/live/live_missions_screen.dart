@@ -468,7 +468,7 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
                           final id = choice['fabric_id'];
                           if (id is! String || id.isEmpty) return;
                           Navigator.pop(ctx);
-                          context.push(Uri(path: '/app/chat/room', queryParameters: {'fabric_id': id, 'unified': '1', if (!watch) 'propose': '1'}).toString());
+                          context.push(Uri(path: '/app/chat/room', queryParameters: {'fabric_id': id, 'unified': '1'}).toString());
                         },
                       ),
                   ],

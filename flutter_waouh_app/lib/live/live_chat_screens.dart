@@ -464,6 +464,25 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     });
   }
 
+  bool _settingsOnly(LiveMessage message) {
+    if (message.outgoing ||
+        message.attachments.isNotEmpty ||
+        liveVisibleText(message.text).trim().isNotEmpty ||
+        message.meta['intent'] == 'avatar_briefing') {
+      return false;
+    }
+    for (final key in ['products', 'articles', 'items', 'results', 'matches', 'offers', 'workflow']) {
+      final value = message.meta[key];
+      if (value is List && value.isNotEmpty || value is Map && value.isNotEmpty) {
+        return false;
+      }
+    }
+    final smart = liveMap(message.meta['smart']);
+    final actions = smart['actions'] ?? message.meta['actions'];
+    return actions is List && actions.isNotEmpty && actions.every((action) =>
+      action is Map && (action['id'] ?? action['action'] ?? action['key']) == 'avatar:reglages');
+  }
+
   List<LiveMessage> _visibleMessages(List<LiveMessage> remote) {
     final localOnly = optimistic
         .where((local) => !remote.any((server) =>
@@ -472,7 +491,7 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
             server.attachments.length == local.attachments.length &&
             server.createdAt.difference(local.createdAt).inSeconds.abs() < 120))
         .toList();
-    return [...remote, ...localOnly]
+    return [...remote.where((message) => !_settingsOnly(message)), ...localOnly]
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 

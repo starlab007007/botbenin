@@ -17,9 +17,9 @@ import 'live_product_presentation.dart';
 import 'live_reasoning.dart';
 import 'live_nexus_find_panel.dart' show LiveReasoningFeed;
 import 'live_automatic_offers.dart' show liveOfferReachable;
-import 'live_bot_follow_up.dart';
+import 'live_room_journey.dart';
+import 'live_room_proposal_sheet.dart';
 import 'live_market_verdict.dart';
-import 'live_waouh_flow_ui.dart';
 import 'package:go_router/go_router.dart';
 
 List<dynamic> mergeRoomMessages(List<dynamic> old,List<dynamic> fresh){final all=<String,dynamic>{for(final m in [...old,...fresh])'${m['id']}':m};return all.values.toList()..sort((a,b){final n='${a['created_at']}'.compareTo('${b['created_at']}');return n!=0?n:'${a['id']}'.compareTo('${b['id']}');});}
@@ -121,15 +121,17 @@ class LiveDealRoomService {
 }
 
 class LiveDealRoomScreen extends StatefulWidget {
- const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.proposeOnOpen=false,this.saleArticleId,this.decisionVersion});
- final String? roomId,query,city,componentId,fabricId,saleArticleId,decisionVersion;final bool delegate;final bool proposeOnOpen;final LiveDealRoomService? service;final String? ownerScope;
+ const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion});
+ final String? roomId,query,city,componentId,fabricId,saleArticleId,decisionVersion;final bool delegate;final LiveDealRoomService? service;final String? ownerScope;
  @override State<LiveDealRoomScreen> createState()=>_LiveDealRoomScreenState();
 }
 class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBindingObserver {
  late final SupabaseClient client;late final LiveDealRoomService api;late final LiveNexusService nexus;
  late final TextEditingController query,city;final budget=TextEditingController(),message=TextEditingController();
  Map<String,dynamic>? room;List<Map<String,dynamic>> rooms=[];List<NexusDiscoveryItem> offers=[];
- bool delegationShown=false,proposalShown=false,decisionOpened=false;String? draftRoom;
+ bool delegationShown=false,decisionOpened=false;String? draftRoom;
+ bool? conversationOpen;
+ final conversationKey=GlobalKey();
  int? reviewVersion;
  String? roomId;String kind='purchase',error='',notice='';bool busy=false,searching=false,refreshing=false,botTakeover=false;int generation=0;
  Timer? timer;StreamSubscription<AuthState>? auth;String? owner;String seen='';Timer? pollTimer;
@@ -151,7 +153,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  // Suit l'étape en cours : la dernière ligne du raisonnement reste visible pendant la recherche.
  void followReason(){WidgetsBinding.instance.addPostFrameCallback((_){final c=reasonKey.currentContext;if(mounted&&c!=null)Scrollable.ensureVisible(c,duration:const Duration(milliseconds:300),alignment:1.0,alignmentPolicy:ScrollPositionAlignmentPolicy.keepVisibleAtEnd);});}
  void skipReason(){reasonTimer?.cancel();reasonTimer=null;setState((){reasonShown.addAll(reasonQueue);reasonQueue.clear();});}
- @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
+ @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;conversationOpen=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
  @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)unawaited(load());}
  Future<void> load() async {
@@ -174,7 +176,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
           reviewVersion=int.tryParse(widget.decisionVersion!);
         }
       }
-    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}if(widget.proposeOnOpen&&!proposalShown&&room!=null&&!(room!['is_owner']==true&&room!['control_mode']=='bot')&&(room!['allowed_actions'] as List? ?? []).contains('propose')){proposalShown=true;await propose();}
+    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
   }catch(e){if(mounted&&generation==v)setState(()=>error=roomError(e));}finally{refreshing=false;}
  }
  Future<Map<String,dynamic>?> act(String action,[Map<String,dynamic> p=const {}]) async {
@@ -200,8 +202,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   catch(_){if(mounted&&v==generation){setState(()=>error='Recherche partielle. Réessayez.');pushReason(const [ReasonStep(id:'res-partial',tone:ReasonTone.warn,text:'Une partie n’a pas répondu. Les offres reçues restent affichées.')]);}}finally{if(mounted)setState(()=>searching=false);}}
  Future<void> open(NexusDiscoveryItem item,{bool delegate=false}) async {
   final d=await act('open',{'fabric_id':item.fabricId,'city':city.text,'budget_max':double.tryParse(budget.text),'confirmed':!delegate});if(d==null)showError();if(d!=null&&delegate&&mounted)await mandate();
-  // « Intéressé » : la proposition d'offre s'ouvre aussitôt (prix de l'annonce prérempli), sans étape intermédiaire.
-  if(d!=null&&!delegate&&mounted&&room!=null&&!(d['is_owner']==true&&d['control_mode']=='bot')&&(room!['allowed_actions'] as List? ?? []).contains('propose'))await propose(amount:item.priceMin??item.priceMax);}
+ }
  String when(dynamic value){final date=DateTime.tryParse('$value');return date==null?'À préciser':DateFormat('dd/MM à HH:mm').format(date.toUtc().add(const Duration(hours:1)))+' · Bénin';}
  String money(dynamic n) {
   final value=num.tryParse('$n');
@@ -274,14 +275,20 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   finally{if(mounted&&v==generation)setState(()=>busy=false);}
   if(mounted&&v==generation&&roomId!=null)await load();
  }
- Future<void> propose({num? amount}) async {
-  final r=room!;final a=r['agreement'] as Map?;final t=a?['terms'] as Map? ?? {};
-  final values=await form('Votre proposition',{'amount':'${amount?.round()??t['amount']??r['price']??''}','delivery_mode':'${t['delivery_mode']=='delivery'?'delivery':'pickup'}','delivery_address':'${t['delivery_address']??''}','delivery_fee':'${t['delivery_fee']??''}'},numeric:{'amount','delivery_fee'});
-  if(values==null)return;
-  final delivery=values['delivery_mode']=='delivery';final address=(values['delivery_address']??'').trim();
-  if(delivery&&address.length<5){setState(()=>error='Indiquez une adresse de livraison (au moins 5 caractères).');return;}
-  final fee=num.tryParse(values['delivery_fee']??'')??0;
-  await act('propose',{'version':r['current_offer_version'],'terms':{'amount':num.tryParse(values['amount']!),'quantity':t['quantity']??1,'scope':t['scope']??r['title'],'deadline':t['deadline']??'Sous 48 h','exclusions':t['exclusions']??'À préciser','expected_result':t['expected_result']??r['title'],'payment':t['payment']??'À la remise','delivery_mode':delivery?'delivery':'pickup',if(delivery)'delivery_address':address,if(delivery&&fee>0)'delivery_fee':fee}});
+ Future<void> propose() async {
+  final snapshot=room;
+  final account=owner;
+  if(snapshot==null)return;
+  final terms=await showModalBottomSheet<Map<String,dynamic>>(
+   context:context, useSafeArea:true, isScrollControlled:true, showDragHandle:true,
+   builder:(_)=>LiveRoomProposalSheet(room:snapshot),
+  );
+  if(terms==null||!mounted||owner!=account||roomId!=snapshot['deal_room_id'])return;
+  if(room?['current_offer_version']!=snapshot['current_offer_version']){
+   setState(()=>error='Les conditions ont changé. Relisez la nouvelle version.');
+   return;
+  }
+  await act('propose',{'version':snapshot['current_offer_version'],'terms':terms});
  }
  Future<void> shareSeller(bool open)async{final d=await act('share_link');if(d==null||d['url']==null)return;final out=open?'${d['text']}':'${d['url']}';try{await Clipboard.setData(ClipboardData(text:out));if(mounted)setState(()=>notice=open?'Message copié. Collez-le dans la discussion de l’annonce.':'Lien copié. Envoyez-le au vendeur par le moyen de votre choix.');}catch(_){if(mounted)setState(()=>notice=out);}final src=d['source_url'];if(open&&src is String&&src.isNotEmpty){final uri=Uri.tryParse(src);if(uri!=null)await launchUrl(uri,mode:LaunchMode.externalApplication);}}
  Future<void> copyInvite()async{final d=await act('invite');if(d?['token']==null)return;try{await Clipboard.setData(ClipboardData(text:'https://bot.bj/app/premium#invite=${d!['token']}'));if(mounted)setState(()=>notice='Invitation copiée. Partagez-la pour que l’interlocuteur rejoigne cet échange.');}catch(_){if(mounted)setState(()=>notice='Invitation préparée : https://bot.bj/app/premium#invite=${d!['token']}');}}
@@ -378,7 +385,14 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   if(action=='refresh'){await load();return;}
   if(action=='invite'){await copyInvite();return;}
   if(action=='propose'){await propose();return;}
-  if(action=='message'){final p=await form('Votre message',{'text':message.text});if(p!=null)await act('message',{'text':p['text']});return;}
+  if(action=='message'){
+   setState(()=>conversationOpen=true);
+   WidgetsBinding.instance.addPostFrameCallback((_){
+    final target=conversationKey.currentContext;
+    if(mounted&&target!=null)Scrollable.ensureVisible(target);
+   });
+   return;
+  }
   if(action=='receipt'){await receiptPanel();return;}
   if(action=='application_outcome'){await outcomePanel();return;}
   if(action=='review'&&a!=null){openAgreementReview(a['version'] as int);return;}
@@ -469,13 +483,72 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   ]));
  }
 
+ void leaveRoom() {
+  if(Navigator.of(context).canPop()){
+   Navigator.of(context).pop();
+   return;
+  }
+  final router=GoRouter.maybeOf(context);
+  if(widget.roomId!=null||widget.fabricId!=null||widget.componentId!=null){
+   router?.go('/app/chat');
+   return;
+  }
+  generation++;
+  setState((){roomId=null;room=null;reviewVersion=null;conversationOpen=null;seen='';message.clear();});
+  unawaited(load());
+ }
+
+ Widget roomHero(Map<String,dynamic> data, Map? agreement) {
+  final product=data['product'] as Map?;
+  final photos=product?['photos'];
+  final photo=photos is List ? photos.whereType<String>().firstOrNull : null;
+  final amount=agreement==null ? data['price'] : agreementAmount(data);
+  return Padding(
+   padding:const EdgeInsets.fromLTRB(0,4,0,16),
+   child:Row(children:[
+    if(photo!=null)...[
+     ClipRRect(borderRadius:BorderRadius.circular(12),
+      child:Image.network(photo,width:48,height:48,fit:BoxFit.cover,
+       errorBuilder:(_,__,___)=>const SizedBox(width:48,height:48,child:Icon(Icons.inventory_2_outlined)))),
+     const SizedBox(width:12),
+    ],
+    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     Text(data['title']?.toString()??'Échange',maxLines:2,overflow:TextOverflow.ellipsis,
+      style:Theme.of(context).textTheme.titleLarge),
+     if(data['city']!=null)Text(data['city'].toString(),maxLines:1,overflow:TextOverflow.ellipsis,
+      style:const TextStyle(color:Color(0xFF59677E),fontSize:13)),
+    ])),
+    if(amount!=null)...[
+     const SizedBox(width:8),
+     Flexible(child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[
+      Text(money(amount),textAlign:TextAlign.end,style:const TextStyle(fontWeight:FontWeight.w700)),
+      Text(agreement==null?'Prix affiché':'Total',style:const TextStyle(color:Color(0xFF59677E),fontSize:12)),
+     ])),
+    ],
+   ]),
+  );
+ }
+
  @override Widget build(BuildContext context){
   final r=room,a=r?['agreement'] as Map?,allowed=(r?['allowed_actions'] as List? ?? []),bot=r?['control_mode']=='bot';
   final guide=r?['guidance'] is Map&&r?['guidance']['schema']=='waouh.room_guidance.v1'?Map<String,dynamic>.from(r!['guidance'] as Map):null;
   final expired=r?['control_mode']!='manual'&&(DateTime.tryParse('${r?['expires_at']}')?.isBefore(DateTime.now())??false);
-  return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:WaouhColors.blue)),child:Scaffold(backgroundColor:WaouhColors.pearl,appBar:AppBar(title:const Text('WAOUH'),leading:roomId==null?null:IconButton(icon:const Icon(Icons.arrow_back),onPressed:(){generation++;setState((){roomId=null;room=null;reviewVersion=null;seen='';message.clear();});unawaited(load());}),actions:[IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+  final activeRoom=roomId!=null||widget.fabricId!=null||widget.componentId!=null;
+  final action=guide?['action']?.toString();
+  final awaitingReview=action=='review'&&r!=null&&!canConfirmAgreement(r);
+  final showConversation=conversationOpen??(guide==null);
+  final recent=(r?['messages'] as List? ?? []).lastOrNull;
+  return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF264B92))),child:Scaffold(
+   backgroundColor:const Color(0xFFF6F8FC),
+   appBar:AppBar(
+    title:Text(activeRoom?'Mon échange':'WAOUH'),
+    centerTitle:true,
+    leading:activeRoom?IconButton(tooltip:'Retour',icon:const Icon(Icons.arrow_back),onPressed:leaveRoom):null,
+    actions:[IconButton(tooltip:'Actualiser',onPressed:busy?null:load,icon:const Icon(Icons.refresh))],
+   ),
+   body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
    if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(busy||searching)const LinearProgressIndicator(),
-   if(roomId==null)...[
+   if(!activeRoom)...[
     Row(children:[Image.asset('assets/bot/bot_avatar.png',width:64),const SizedBox(width:12),const Expanded(child:Text('Que cherchez-vous ?',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)))]),
     LiveDealGuidance(guide:searchRoomGuidance(searching,offers.isNotEmpty)),
     card([field('Votre besoin',query),field('Ville',city),field('Budget max · F',budget,number:true),DropdownButtonFormField<String>(initialValue:kind,items:const [DropdownMenuItem(value:'purchase',child:Text('Produit')),DropdownMenuItem(value:'service',child:Text('Service')),DropdownMenuItem(value:'opportunity',child:Text('Opportunité'))],onChanged:(v)=>setState(()=>kind=v!)),button('Rechercher',search,primary:true)]),
@@ -484,44 +557,77 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     for(final item in offers)card([LiveProductGallery(photos:item.photoUrls,title:item.title,detail:true),Text(item.title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text(money(item.priceMin??item.priceMax),style:const TextStyle(fontSize:25,color:WaouhColors.deep)),Text('${item.city??''} · Disponibilité à confirmer'),if(liveOfferReachable(item))...[button('Intéressé',()=>open(item),primary:true),button('Confier à l’avatar',()=>delegateFromSearch(item))]else if((item.sourceUrl??'').isNotEmpty)button('Voir l’annonce d’origine',()=>unawaited(launchUrl(Uri.parse(item.sourceUrl!),mode:LaunchMode.externalApplication)),primary:true)else const Padding(padding:EdgeInsets.only(top:8),child:Text('Contact non disponible',style:TextStyle(color:Color(0xFF64748B)))),LiveDirectContactBar(item:item,nexus:nexus)]),
     for(final row in rooms)ListTile(title:Text('${row['title']}'),trailing:const Icon(Icons.chevron_right),onTap:(){setState(()=>roomId='${row['deal_room_id']}');unawaited(load());}),
    ]else if(r!=null)...[
-    if(reviewVersion!=null&&a!=null)agreementReview(r,a),
-    if(guide!=null&&reviewVersion==null&&!(guide['action']=='review'&&!canConfirmAgreement(r)))LiveDealGuidance(guide:guide,busy:busy,onAction:(action)=>unawaited(guideAction(action))),
-    card([if(r['product'] is Map)LiveProductPresentation(value:r['product']),Text('${r['title']}',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(money(r['price'])),if(r['market'] is Map)LiveMarketVerdictCard(market:r['market'] as Map,amount:a!=null&&!['accepted','completed'].contains(a['status'])?num.tryParse('${(a['terms'] as Map)['amount']}'):num.tryParse('${r['price']??''}'),amountLabel:a!=null&&!['accepted','completed'].contains(a['status'])?'Offre en cours':'Prix affiché'),Text('${r['counterparty_name']??'Interlocuteur'}'),if(r['blocked_reason']!=null)const Text('Dossier historique : liaison à vérifier.'),Text(externalContactText(r['external_contact'])??(r['provider_joined']==true?(r['external_contact']==null&&r['events'] is List&&(r['events'] as List).any((e)=>e is Map&&e['event_type']=='seller_pending')?'Vendeur à joindre · votre message et votre offre partent dès qu’un contact est trouvé':'Interlocuteur dans l’échange'):'Invitation nécessaire'))]),
-    Padding(padding:const EdgeInsets.symmetric(vertical:10),child:WaouhStepBar(step:a==null?3:a['status']=='pending'||!['accepted','completed'].contains(a['status'])?4:5)),
-    if(a!=null&&a['status']=='proposed'&&reviewVersion==null&&guide?['action']!='review')WaouhAgreementPanel(validateLabel:'Relire les conditions',amount:money(agreementAmount(r)),tag:waouhPriceTag(num.tryParse('${(a['terms'] as Map)['amount']}'),num.tryParse('${r['market_median']??r['price']??''}')),busy:busy,waitingOther:!canConfirmAgreement(r),onValidate:canConfirmAgreement(r)?()=>openAgreementReview(a['version'] as int):null,onEdit:allowed.contains('propose')?propose:null),
-    if(a!=null&&a['status']=='accepted'&&(allowed.contains('receipt')||allowed.contains('issue')))WaouhReceiptPanel(done:false,busy:busy,receivedLabel:r['buyer']==true?'J’ai reçu':'C’est remis',onReceived:allowed.contains('receipt')?receiptPanel:null,onProblem:allowed.contains('issue')?()async{final p=await form('Problème',{'text':''});if(p!=null)await act('issue',{'version':a['version'],'text':p['text']});}:null),
-    if(a!=null&&a['status']=='completed'&&(guide==null||guide['status']=='completed'))const WaouhReceiptPanel(done:true),
-    if(a?['status']=='accepted')
-      card([
-        Text('Suivi de l’accord', style: Theme.of(context).textTheme.titleMedium),
-        Text((a?['terms'] as Map?)?['delivery_mode'] != 'delivery'
-            ? 'Suivre la réalisation de l’accord'
-            : switch ((r['delivery'] as Map?)?['status']) {
-                'delivered' => 'Remise confirmée · suivre la clôture',
-                'picked_up' => 'Livraison en cours',
-                'assigned' => 'Livreur assigné · collecte attendue',
-                _ => 'Recherche d’un livreur',
-              }),
-      ]),
-    if(r['is_owner']==true&&bot&&r['closed']!=true)
-     button('Reprendre la main',()=>act('takeover',{'mandate_revision':r['mandate_revision']})),
-    if(privateLimit(r) case final limit?) Text(limit),
-    Card(child:ExpansionTile(dense:true,leading:Image.asset('assets/bot/bot_avatar.png',width:28),title:Text(a?['status']=='completed'?'Échange clôturé':a?['status']=='accepted'?'Négociation terminée':expired?'Mandat arrivé à échéance':bot?'Bot mène l’échange':r['control_mode']=='paused'?'Bot en pause':'Vous gérez l’échange',style:const TextStyle(fontSize:14,fontWeight:FontWeight.w600)),trailing:const Text('Voir détail',style:TextStyle(fontSize:12)),childrenPadding:const EdgeInsets.fromLTRB(16,0,16,12),expandedCrossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     if(r['is_owner']==true&&r['closed']!=true&&!['accepted','completed'].contains(a?['status'])&&guide?['action']!='takeover'&&!bot)button('Confier à Bot',mandate),
-     if(r['is_owner']==true&&allowed.contains('approve_step')&&guide?['action']!='approve_step')button('Autoriser la prochaine proposition / relance dans les limites du mandat',()=>act('approve_step',{'mandate_revision':r['mandate_revision'],'version':r['current_offer_version']})),
-     if(r['is_owner']==true&&bot)button('Mettre en pause',()=>act('pause',{'mandate_revision':r['mandate_revision']})),
-     if(r['is_owner']==true&&r['control_mode']=='paused'&&!expired&&guide?['action']!='resume_bot')button('Reprendre avec le mandat conservé',()=>act('resume_bot',{'mandate_revision':r['mandate_revision'],'confirmed':true})),
-     if(r['is_owner']==true&&(bot||r['control_mode']=='paused'))LiveBotFollowUpCard(room:r,title:'${r['title']??''}'.trim().isEmpty?null:'${r['title']}',onMissions:()=>context.push('/app/missions')),
-    ])),
-    if(r['is_owner']==true&&r['expires_at']!=null)Text('Plafond privé : ${money((r['mandate'] as Map?)?['budget_max'])} · Mandat jusqu’au ${when(r['expires_at'])}',style:const TextStyle(fontSize:12)),
-    if(r['is_owner']==true&&(((r['mandate'] as Map?)?['cascade_step'] as num?)??1)>1)Padding(padding:const EdgeInsets.only(top:4),child:Text('Piste ${(r['mandate'] as Map)['cascade_step']}/${(r['mandate'] as Map)['cascade_max_steps']} · Bot a choisi cette offre après l’absence de réponse de la précédente.',style:const TextStyle(fontSize:12))),
-    if((r['events'] as List? ?? []).isNotEmpty)ExpansionTile(title:const Text('Activité de l’échange'),children:[for(final event in (r['events'] as List).reversed.take(5))ListTile(dense:true,title:Text('${{'bot_step':'Bot a mis à jour l’échange','takeover':'Reprise humaine','delegate':'Mandat enregistré','retry_required':'Nouvelle tentative planifiée','application_prepare':'Dossier préparé','application_submit':'Dossier transmis','application_outcome':'Réponse au dossier enregistrée','guest_contacted':'Vendeur contacté par WhatsApp','guest_stopped':'Le vendeur ne souhaite pas être contacté'}[event['event_type']]??'Mise à jour enregistrée'}'),subtitle:Text(when(event['created_at'])))]),
+    roomHero(r,a),
+    if(reviewVersion!=null&&a!=null)
+     agreementReview(r,a)
+    else
+     LiveRoomJourney(
+      flow:r['flow'] as Map?,guidance:guide,busy:busy,
+      actionLabel:guide?['action_label']?.toString(),
+      onAction:action==null||!roomGuideActions.contains(action)||awaitingReview?null:()=>unawaited(guideAction(action)),
+     ),
+    if(a!=null) ...[
+     const SizedBox(height:12),
+     agreementProgress(r,a),
+     if(a['status']=='accepted'&&(a['terms'] as Map)['delivery_mode']=='delivery')deliveryBox(),
+     if(guide==null&&reviewVersion==null&&canConfirmAgreement(r))
+      button('Relire les conditions',()=>openAgreementReview(a['version'] as int),primary:true),
+    ],
+    if(r['is_owner']==true&&bot&&r['closed']!=true&&action!='takeover')
+     TextButton(onPressed:busy?null:()=>act('takeover',{'mandate_revision':r['mandate_revision']}),child:const Text('Reprendre la main')),
+    card([
+     ListTile(
+      key:conversationKey, dense:true, contentPadding:EdgeInsets.zero,
+      title:const Text('Conversation'),
+      subtitle:!showConversation&&recent is Map?Text(recent['text']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis):null,
+      trailing:Icon(showConversation?Icons.expand_less:Icons.expand_more),
+      onTap:()=>setState(()=>conversationOpen=!showConversation),
+     ),
+     if(showConversation)...[
     if(r['message_cursor']!=null)button('Messages précédents',()async{final v=generation;try{final older=await api.call('get',{'deal_room_id':roomId,'before_message':r['message_cursor']});if(mounted&&v==generation)setState(()=>room={...room!,'message_cursor':older['message_cursor'],'messages':mergeRoomMessages(older['messages'] as List,room!['messages'] as List)});}catch(_){if(mounted)setState(()=>error='Historique momentanément indisponible.');}}),
-    for(final m in (r['messages'] as List? ?? []))Align(alignment:m['mine']==true?Alignment.centerRight:Alignment.centerLeft,child:Card(color:m['mine']==true?WaouhColors.sky:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['author_kind']=='bot'?'Bot · représente le demandeur':m['mine']==true?'Vous':'Interlocuteur',style:const TextStyle(fontSize:11)),Text('${m['text']}')])))),
-    if(allowed.contains('message')&&(!bot||r['is_owner']!=true))card([field('Votre message',message),button('Envoyer',()async{final d=await act('message',{'text':message.text});if(d!=null){message.clear();final prefs=await SharedPreferences.getInstance();await prefs.remove('waouh.room.draft.$owner.$roomId');}},primary:true,enabled:true)]),
+    for(final m in (r['messages'] as List? ?? []))Align(alignment:m['mine']==true?Alignment.centerRight:Alignment.centerLeft,child:Card(color:m['mine']==true?WaouhColors.sky:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['author_kind']=='bot'?'Bot':m['mine']==true?'Vous':'Interlocuteur',style:const TextStyle(fontSize:11)),Text('${m['text']}')])))),
+    if(allowed.contains('message')&&(!bot||r['is_owner']!=true))
+     Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
+      Expanded(child:field('Votre message',message)),
+      const SizedBox(width:8),
+      IconButton.filled(
+       tooltip:'Envoyer',icon:const Icon(Icons.arrow_upward),
+       onPressed:busy?null:()async{
+        if(message.text.trim().isEmpty)return;
+        final d=await act('message',{'text':message.text.trim()});
+        if(d!=null&&mounted){
+         message.clear();final prefs=await SharedPreferences.getInstance();await prefs.remove('waouh.room.draft.$owner.$roomId');
+        }
+       },
+      ),
+     ]),
+     ],
+    ]),
+    if(allowed.contains('application_outcome')&&action!='application_outcome')
+     button('Répondre au dossier',outcomePanel,primary:true),
+    if(r['evidence'] is Map&&r['evidence']['issue']!=null)
+     card([Text('Problème signalé · ${r['evidence']['issue']}')]),
+    Card(child:ExpansionTile(
+     title:const Text('Détails et actions'), dense:true,
+     childrenPadding:const EdgeInsets.fromLTRB(14,0,14,12),
+     expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+     children:[
+      if(r['product'] is Map)LiveProductPresentation(value:r['product']),
+      if(r['market'] is Map)LiveMarketVerdictCard(market:r['market'] as Map,amount:num.tryParse('${a==null?r['price']:(a['terms'] as Map)['amount']}'),amountLabel:a==null?'Prix affiché':'Offre en cours'),
+      Text(externalContactText(r['external_contact'])??(r['provider_joined']==true?'Interlocuteur dans l’échange':'Contact à confirmer')),
+      if(privateLimit(r) case final limit?) Text(limit),
+      if(r['is_owner']==true&&r['expires_at']!=null)Text('Mandat jusqu’au ${when(r['expires_at'])}'),
+      if(r['is_owner']==true&&r['closed']!=true&&!['accepted','completed'].contains(a?['status'])&&!bot)button('Confier à Bot',mandate),
+      if(r['is_owner']==true&&bot)button('Mettre en pause',()=>act('pause',{'mandate_revision':r['mandate_revision']})),
+      if(r['is_owner']==true&&r['control_mode']=='paused'&&!expired&&action!='resume_bot')
+       button('Relancer Bot',()=>act('resume_bot',{'mandate_revision':r['mandate_revision'],'confirmed':true})),
+      if(r['is_owner']==true&&allowed.contains('approve_step')&&action!='approve_step')
+       button('Autoriser l’étape',()=>guideAction('approve_step')),
+      for(final alternative in (guide?['alternatives'] as List? ?? []).whereType<Map>())
+       if(roomGuideActions.contains(alternative['action']))
+        button(alternative['label']?.toString()??'Voir',()=>guideAction(alternative['action'].toString())),
     if(allowed.contains('application_prepare')&&guide?['action']!='application_prepare')button('Préparer ma démarche',()=>act('application_prepare')),
     if(allowed.contains('application_submit')&&guide?['action']!='application_submit')button('Je confirme avoir transmis mon dossier',()=>act('application_submit',{'confirmation':'submitted'})),
-    if(allowed.contains('application_outcome')&&guide?['action']!='application_outcome')button('Répondre au dossier',outcomePanel,primary:true),
     if(r['evidence'] is Map&&r['evidence']['application_outcome']!=null)Container(margin:const EdgeInsets.only(top:8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:r['evidence']['application_outcome']=='retained'?const Color(0xFFECFDF5):const Color(0xFFF8FAFC),borderRadius:BorderRadius.circular(12)),child:Text('${r['evidence']['application_outcome']=='retained'?'✓ Candidature retenue':'Candidature non retenue'}${(r['evidence']['application_outcome_note']??'').toString().isNotEmpty?' — ${r['evidence']['application_outcome_note']}':''}',style:TextStyle(fontWeight:FontWeight.w600,color:r['evidence']['application_outcome']=='retained'?const Color(0xFF047857):const Color(0xFF475569))))
     else if(r['evidence'] is Map&&r['evidence']['application_submitted_at']!=null)const Text('Dépôt enregistré. Réponse de l’annonceur attendue.'),
     if((!bot||r['is_owner']!=true)&&allowed.contains('propose')&&guide?['action']!='propose')button('Proposer un prix / des conditions',propose),
@@ -531,16 +637,17 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     if(r['provider_joined']!=true&&r['is_owner']==true&&r['external_contact']==null)...[button('Confirmer la prise de contact',()=>act('contact',{'confirmed':true})),if(guide?['action']!='invite')button('Préparer et copier l’invitation',copyInvite),button('Révoquer l’invitation',()=>act('revoke_invite'))],
     if(a==null&&r['initial_price_proposal'] is Map&&r['initial_price_proposal']['amount']!=null)card([const Text('Prix proposé par Bot'),Text(money(r['initial_price_proposal']['amount'])),Text('Proposition ${r['initial_price_proposal']['revision']} · Conditions à préciser avant l’accord.')]),
     if(allowed.contains('rating'))card([const Text('Évaluer cet échange'),Wrap(spacing:8,children:[for(var score=1;score<=5;score++)OutlinedButton(onPressed:busy?null:()=>act('rating',{'rating':score}),child:Text('$score ★'))])]),
-    if(a!=null)card([Text(a['status']=='completed'?(guide!=null&&guide['status']!='completed'?'Clôture à vérifier':'Échange clôturé'):a['status']=='accepted'?'Accord confirmé':a['status']=='rejected'?'Proposition refusée':canConfirmAgreement(r)?'Votre confirmation est attendue':'En attente de l’interlocuteur',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(money(agreementAmount(r)),style:const TextStyle(fontSize:28,color:WaouhColors.deep)),if(a['status']!='accepted'&&a['status']!='completed')...[for(final v in [liveMarketVerdict(num.tryParse('${(a['terms'] as Map)['amount']}'),num.tryParse('${r['market_median']??''}'))])if(v!=null)LiveMarketVerdictLine(verdict:v,referenceLabel:'prix du marché')else for(final w in [liveMarketVerdict(num.tryParse('${(a['terms'] as Map)['amount']}'),num.tryParse('${r['price']??''}'))])if(w!=null)LiveMarketVerdictLine(verdict:w,referenceLabel:'prix affiché')],Text('Version ${a['version']}'),for(final entry in (a['terms'] as Map).entries.where((e)=>!['workflow_version','delivery_fee'].contains(e.key)))Text('${termLabels[entry.key]??'Condition'} : ${termValue('${entry.key}',entry.value)}'),if(agreementFees(r)>0)Text('Frais retenus · ${money(agreementFees(r))}'),if(a['status']=='accepted'&&(a['terms'] as Map)['delivery_mode']=='delivery')deliveryBox(),agreementProgress(r,a),
-
+    if(a!=null)card([Text(a['status']=='completed'?(guide!=null&&guide['status']!='completed'?'Clôture à vérifier':'Échange clôturé'):a['status']=='accepted'?'Accord confirmé':a['status']=='rejected'?'Proposition refusée':canConfirmAgreement(r)?'Votre confirmation est attendue':'En attente de l’interlocuteur',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(money(agreementAmount(r)),style:const TextStyle(fontSize:28,color:WaouhColors.deep)),if(a['status']!='accepted'&&a['status']!='completed')...[for(final v in [liveMarketVerdict(num.tryParse('${(a['terms'] as Map)['amount']}'),num.tryParse('${r['market_median']??''}'))])if(v!=null)LiveMarketVerdictLine(verdict:v,referenceLabel:'prix du marché')else for(final w in [liveMarketVerdict(num.tryParse('${(a['terms'] as Map)['amount']}'),num.tryParse('${r['price']??''}'))])if(w!=null)LiveMarketVerdictLine(verdict:w,referenceLabel:'prix affiché')],Text('Version ${a['version']}'),for(final entry in (a['terms'] as Map).entries.where((e)=>!['workflow_version','delivery_fee'].contains(e.key)))Text('${termLabels[entry.key]??'Condition'} : ${termValue('${entry.key}',entry.value)}'),if(agreementFees(r)>0)Text('Frais retenus · ${money(agreementFees(r))}'),
      if(a['status']=='accepted')...[
       if(guide==null)const Text('Réception et paiement à confirmer ensuite.'),
+      if(guide==null&&allowed.contains('receipt'))button(r['buyer']==true?'Confirmer la réception':'Confirmer la remise',receiptPanel),
       if(r['evidence'] is Map)_receiptStatus(r['evidence'] as Map),
       if(allowed.contains('issue'))button('Signaler un problème',()async{final p=await form('Signaler un problème',{'text':''});if(p!=null)await act('issue',{'version':a['version'],'text':p['text']});}),
       if(guide==null)for(final e in {'payment_report':'J’ai effectué le paiement','payment_receive':'J’ai reçu le paiement','complete':'Confirmer la clôture'}.entries)if(allowed.contains(e.key))button(e.value,()=>e.key=='receipt'?receiptPanel():act(e.key,{'version':a['version']})),
      ]
     ]),
-   ]
+    ])),
+   ] else if(error.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Ouverture de l’échange…')),
   ]))));
  }
 }
