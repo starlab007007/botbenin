@@ -1,6 +1,6 @@
 import { matchVerdict, needDomain, signalDomain } from "../_shared/waouh-need-domain.ts";
 import { permitsExternalWhatsApp } from "../_shared/waouh-external-contact-permission.ts";
-import {loadDiscoveryRecords,discoveryBusinessFacts,publicSearchProfiles} from '../_shared/waouh-discovery-records.ts';
+import {discoveryContactPolicy, loadDiscoveryRecords,discoveryBusinessFacts,publicSearchProfiles} from '../_shared/waouh-discovery-records.ts';
 import {normalizeSaleDraft,saleTextSuggestions,trustedSalePhotos,suggestSalePrice,saleCategory} from '../_shared/waouh-smart-sale.ts';
 import {productSnapshot} from '../_shared/waouh-product-presentation.ts';
 import { withJourneyProducts, withMandateProducts, missionJourneyLimit } from '../_shared/waouh-mission-feed.ts';
@@ -1367,7 +1367,7 @@ async function globalDiscoverySearch(
       budgetMax: input.budgetMax,
       signal,
     }),
-    contact_policy: contactabilityPolicy(signal.contactability_level),
+    contact_policy: discoveryContactPolicy(signal),
   })).filter((row: any) => row.scores.relevance_score >= 18 && row.scores.total_score >= 32)
     .sort((a: any, b: any) => b.scores.total_score - a.scores.total_score);
   if (input.publicRead) return preRanked.slice(0, input.limit).map(publicNexusResult);
@@ -3515,7 +3515,9 @@ Retourne uniquement JSON:
           if (error) throw new ApiError(500, "nexus_contacts_failed", error.message);
           for (const contact of data ?? []) {
             const contactPolicy = contactabilityPolicy(contact.contactability_level);
-            if (!contactPolicy.can_reveal || contact.consent_state === "revoked") continue;
+            if (!contactPolicy.can_reveal || contact.consent_state === "revoked" ||
+                (contact.consent_state === "opt_in" && ["phone", "whatsapp"].includes(contact.channel) &&
+                  contact.is_public_business !== true)) continue;
             let value: string | null = contact.public_value ?? null;
             if (!value && contact.value_encrypted) {
               try { value = await decryptPhone(contact.value_encrypted); } catch { value = null; }

@@ -18,6 +18,7 @@ export type FabricSignal = {
   currency?: string | null;
   city?: string | null;
   canonical_key?: string | null;
+  room_contact_allowed?: boolean;
   contactability_level?: Contactability | string | null;
   trust_score?: number | null;
   observed_at?: string | null;

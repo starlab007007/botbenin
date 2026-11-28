@@ -38,10 +38,9 @@ import { negotiationActionsV3 } from "../_shared/waouh-commands.ts";
 import { renderCatalog, unavailableKey } from "../_shared/waouh-message-catalog.ts";
 import {freeDiscoveryPlan,freeDiscoveryResultFits,marketReference} from "../_shared/waouh-free-discovery.ts";
 import {selectBuyerLeads} from "../_shared/waouh-track-sources.ts";
-import {loadDiscoveryRecords} from "../_shared/waouh-discovery-records.ts";
+import {discoveryContactPolicy, loadDiscoveryRecords} from "../_shared/waouh-discovery-records.ts";
 import { matchVerdict } from "../_shared/waouh-need-domain.ts";
 import {
-  contactabilityPolicy,
   scoreFabricSignal,
   type FabricSignal,
 } from "../_shared/waouh-signal-fabric.ts";
@@ -536,7 +535,7 @@ async function enrichChatWithSignalFabric(
           scores,
           quality,
           adjusted: qualityAdjustedScore(scores.total_score, quality),
-          contact_policy: contactabilityPolicy(signal.contactability_level),
+          contact_policy: discoveryContactPolicy(signal),
         };
       });
     // Une annonce n'est proposée que si elle répond vraiment au besoin : même domaine

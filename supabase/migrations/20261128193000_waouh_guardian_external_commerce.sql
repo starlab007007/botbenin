@@ -76,6 +76,22 @@ end $$;
 revoke all on function public.waouh_record_whatsapp_preference(text,text,text) from public,anon,authenticated;
 grant execute on function public.waouh_record_whatsapp_preference(text,text,text) to service_role;
 
+-- A private, bounded live check for the rooms shown by authenticated discovery.
+create function public.waouh_discovery_contactable_rooms(p_signals uuid[])
+returns table(signal_id uuid) language sql stable security invoker set search_path='' as $$
+  select s.id from public.waouh_external_commerce_signals s
+  where cardinality(p_signals)<=200 and s.id=any(p_signals) and s.status='active'
+    and (s.expires_at is null or s.expires_at>now())
+    and exists(
+      select 1 from public.waouh_entity_contacts c
+      where c.entity_id=s.entity_id and c.value_encrypted is not null
+        and c.consent_state in ('opt_in','partner_contract')
+        and (c.channel='whatsapp' or (c.channel='phone' and c.is_whatsapp_reachable))
+    )
+$$;
+revoke all on function public.waouh_discovery_contactable_rooms(uuid[]) from public,anon,authenticated;
+grant execute on function public.waouh_discovery_contactable_rooms(uuid[]) to service_role;
+
 -- Only a previously approved free direct source, on its existing schedule and quota.
 create function public.waouh_collection_claim_pilot(p_target uuid)
 returns jsonb language plpgsql security invoker set search_path='' as $$
@@ -128,7 +144,7 @@ with signal_rows as (
       where c.entity_id=s.entity_id and c.value_encrypted is not null and c.consent_state in ('opt_in','partner_contract')
         and (c.channel='whatsapp' or (c.channel='phone' and c.is_whatsapp_reachable))) as contactable
   from public.waouh_external_commerce_signals s
-  where s.status='active' and (s.expires_at is null or s.expires_at>now())
+  where s.status='active' and s.source_key<>'waouh_app' and (s.expires_at is null or s.expires_at>now())
 ), inventory as (
   select source_key,intent,count(*) as indexed,
     count(*) filter (where observed_at>=now()-interval '7 days') as fresh,
@@ -143,6 +159,7 @@ with signal_rows as (
 ), room_steps as (
   select r.id,
     case when r.origin_ref ~ '^(article|buyer):' then 'waouh'
+      when s.source_key='waouh_app' then 'waouh'
       when r.origin_ref ~ '^(external|legacy_external|catalog|radar):' then 'external' else 'unknown' end as origin,
     coalesce(s.source_key,split_part(r.origin_ref,':',1)) as source_key,
     case when r.source_ref like 'sale:%' then 'sell'

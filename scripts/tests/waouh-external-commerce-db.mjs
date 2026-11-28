@@ -84,11 +84,14 @@ await db.query("insert into public.waouh_external_commerce_signals(id,entity_id,
 await db.query("insert into public.waouh_entity_contacts(entity_id,channel,value_hash,value_encrypted,consent_state) values ($1,'phone',$2,'fixture','public_business')", [entity, hash]);
 assert.equal((await stats()).inventory.every(r => r.fresh === 1 && r.contactable === 0), true);
 assert.equal(await record("opt_in"), "opt_in");
+const eligible = async () => (await db.query("select signal_id from public.waouh_discovery_contactable_rooms($1)", [[signal, otherSignal]])).rows;
+assert.equal((await eligible()).length, 2);
 await db.query("insert into public.waouh_entity_contacts(entity_id,channel,value_hash,value_encrypted) values ($1,'whatsapp',$2,'fixture')", [entity, hash]);
 await db.query("update public.waouh_entity_contacts set consent_state='unknown', verification_status='observed' where value_hash=$1", [hash]);
 assert.equal((await one("select count(*)::int n from public.waouh_entity_contacts where consent_state='opt_in' and is_whatsapp_reachable")).n, 2);
 assert.equal((await stats()).inventory.every(r => r.contactable === 1), true);
 assert.equal(await record("revoked"), "revoked");
+assert.equal((await eligible()).length, 0);
 assert.equal(await record("opt_in"), "revoked");
 assert.equal((await stats()).inventory.every(r => r.contactable === 0), true);
 await db.query("insert into public.waouh_entity_contacts(entity_id,channel,value_hash,value_encrypted,consent_state) values ($1,'whatsapp',$2,'fixture','revoked')", [entity, other]);
