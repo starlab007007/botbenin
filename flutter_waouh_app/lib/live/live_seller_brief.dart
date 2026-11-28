@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'live_need_domain.dart';
+import 'live_discovery_origin.dart';
 
 // Vue du vendeur après publication : son prix face aux annonces comparables et les
 // acheteurs qui correspondent vraiment (mêmes règles que le web).
@@ -58,18 +59,12 @@ LiveSellerVerdict? liveSellerPriceVerdict(Map<String, dynamic>? reference) {
 }
 
 class LiveSellerBrief {
-  const LiveSellerBrief({required this.buyers, required this.waouh, required this.reachable, this.verdict, this.priceNote});
+  const LiveSellerBrief({required this.buyers, required this.waouh, required this.external, required this.reachable, this.recommended, this.verdict, this.priceNote});
   final List<Map<String, dynamic>> buyers;
-  final int waouh, reachable;
-  int get external => buyers.length - waouh;
+  final int waouh, external, reachable;
+  final Map<String, dynamic>? recommended;
   final LiveSellerVerdict? verdict;
   final String? priceNote;
-}
-
-bool liveWaouhBuyer(Map<String, dynamic> row) {
-  final source = row['source_key'] ?? row['source'];
-  return '${row['fabric_id'] ?? ''}'.startsWith('buyer:') ||
-      const ['waouh_app', 'waouh', 'flutter', 'mobile', 'web', 'chat'].contains(source);
 }
 
 bool _reachable(Map<String, dynamic> row) =>
@@ -95,10 +90,13 @@ LiveSellerBrief liveSellerBrief(
       : asking == null
           ? 'Ajoutez un prix pour que je le compare au marché.'
           : 'Votre prix ne peut pas encore être situé. Trop peu d’annonces comparables.';
+  final reachable = buyers.where(contactAllowed ?? _reachable);
   return LiveSellerBrief(
     buyers: buyers,
-    waouh: buyers.where(liveWaouhBuyer).length,
-    reachable: buyers.where(contactAllowed ?? _reachable).length,
+    waouh: buyers.where((row) => liveResultOrigin(row) == LiveDiscoveryOrigin.waouh).length,
+    external: buyers.where((row) => liveResultOrigin(row) == LiveDiscoveryOrigin.external).length,
+    reachable: reachable.length,
+    recommended: reachable.firstOrNull ?? buyers.firstOrNull,
     verdict: verdict,
     priceNote: priceNote,
   );
@@ -126,6 +124,7 @@ class LiveSellerBriefCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final verdict = brief.verdict;
     final buyers = brief.buyers;
+    final recommended = brief.recommended;
     if (verdict == null && buyers.isEmpty && brief.priceNote == null) return const SizedBox.shrink();
     const jade = Color(0xFF087E70);
     final toneColor = verdict == null
@@ -219,6 +218,13 @@ class LiveSellerBriefCard extends StatelessWidget {
             _Stat(label: 'Sources externes', value: '${brief.external}'),
             _Stat(label: 'Joignables', value: '${brief.reachable}'),
           ]),
+          if (recommended != null && onDelegate != null) ...[
+            const SizedBox(height: 10),
+            Text('Acheteur recommandé · ${liveResultOrigin(recommended).label}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            Text('${recommended['title'] ?? recommended['subject'] ?? 'Demande d’achat'}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
           if (delegated || onDelegate != null || onWatch != null) const SizedBox(height: 10),
           if (delegated)
             OutlinedButton.icon(

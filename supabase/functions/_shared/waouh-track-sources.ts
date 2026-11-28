@@ -37,21 +37,50 @@ export function needsMore(kind: MissionKind | null | undefined, count: number): 
   return count < trackRule(kind).minResults;
 }
 
-type BuyerLead = { fabric_id?: string | null; source_key?: string | null; source?: string | null };
+export type DiscoveryOrigin = "waouh" | "external" | "unknown";
+type DiscoveryLead = {
+  fabric_id?: string | null;
+  article_id?: string | null;
+  source_key?: string | null;
+  source?: unknown;
+  source_url?: string | null;
+};
 
-export function waouhBuyer(lead: BuyerLead): boolean {
-  const source = lead.source_key ?? lead.source ?? "";
-  return (lead.fabric_id ?? "").startsWith("buyer:") || ["waouh_app", "waouh", "flutter", "mobile", "web", "chat"].includes(source);
+export function discoveryOrigin(lead: DiscoveryLead): DiscoveryOrigin {
+  const source = String(lead.source_key || lead.source || "").trim().toLowerCase();
+  if (lead.source_url) {
+    try {
+      const url = new URL(lead.source_url);
+      if (["https:", "http:"].includes(url.protocol) && url.hostname !== "bot.bj" && !url.hostname.endsWith(".bot.bj")) return "external";
+    } catch { /* classify using the indexed source */ }
+  }
+  if ((lead.fabric_id ?? "").startsWith("buyer:") ||
+      ["waouh_app", "waouh", "flutter", "mobile", "web", "chat"].includes(source)) return "waouh";
+  if (source && !["unknown", "nexus", "signal"].includes(source)) return "external";
+  const id = lead.fabric_id ?? "";
+  if (/^(?:external|signal|radar|catalog|scout):/.test(id)) return "external";
+  if (id.startsWith("article:") || lead.article_id || /^https?:\/\/(?:[^./]+\.)*bot\.bj(?:[/:?#]|$)/i.test(lead.source_url ?? "")) return "waouh";
+  return "unknown";
 }
 
 /** Keep both channels visible when the result limit would otherwise hide one. */
-export function selectBuyerLeads<T extends BuyerLead>(rows: T[], limit: number): T[] {
+export function selectBuyerLeads<T extends DiscoveryLead>(rows: T[], limit: number): T[] {
   const selection = rows.slice(0, limit);
   if (selection.length < 2) return selection;
-  const internal = waouhBuyer(selection[0]);
-  if (selection.every(row => waouhBuyer(row) === internal)) {
-    const other = rows.slice(limit).find(row => waouhBuyer(row) !== internal);
-    if (other) selection[selection.length - 1] = other;
+  const present = new Set(selection.map(discoveryOrigin));
+  for (const origin of ["waouh", "external"] as const) {
+    if (present.has(origin)) continue;
+    const other = rows.slice(limit).find(row => discoveryOrigin(row) === origin);
+    if (!other) continue;
+    let last = selection.length - 1;
+    while (last > 0) {
+      const existing = discoveryOrigin(selection[last]);
+      if (existing === "unknown" || selection.some((row, index) => index !== last && discoveryOrigin(row) === existing)) break;
+      last--;
+    }
+    if (last === 0) continue;
+    selection[last] = other;
+    present.add(origin);
   }
   return selection;
 }

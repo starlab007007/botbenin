@@ -1,5 +1,5 @@
 import type { WaouhResultCard } from "@/components/waouh/WaouhProductCard";
-import { waouhBuyer } from "../../../supabase/functions/_shared/waouh-track-sources";
+import { discoveryOrigin } from "../../../supabase/functions/_shared/waouh-track-sources";
 import { matchVerdict } from "../../../supabase/functions/_shared/waouh-need-domain";
 
 /** Repère de prix renvoyé avec la publication d'une annonce. */
@@ -114,8 +114,8 @@ export function sellerBrief(
       : "Votre prix ne peut pas encore être situé. Trop peu d’annonces comparables.";
   return {
     buyers,
-    internal: buyers.filter(waouhBuyer),
-    external: buyers.filter(row => !waouhBuyer(row)),
+    internal: buyers.filter(row => discoveryOrigin(row) === "waouh"),
+    external: buyers.filter(row => discoveryOrigin(row) === "external"),
     reachable: buyers.filter(isReachable).length,
     inZone: buyers.filter((r) => sameCity(r, ctx.city)).length,
     verdict,

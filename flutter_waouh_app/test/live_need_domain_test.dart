@@ -1,10 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waouh_app_native/live/live_need_domain.dart';
 import 'package:waouh_app_native/live/live_seller_brief.dart';
+import 'package:waouh_app_native/live/live_discovery_origin.dart';
 
 const phone = {'subject': 'Galaxy S25 - Cell Phones - Cotonou, Benin', 'category': 'Smartphone', 'brand': 'Samsung', 'model': 'S25'};
 
 void main() {
+  test('l’origine publique reste externe après import et la provenance manquante reste explicite', () {
+    expect(liveDiscoveryOrigin(fabricId: 'buyer:member'), LiveDiscoveryOrigin.waouh);
+    expect(liveDiscoveryOrigin(fabricId: 'article:local'), LiveDiscoveryOrigin.waouh);
+    expect(liveDiscoveryOrigin(fabricId: 'article:imported', source: 'waouh_app',
+      sourceUrl: 'https://example.org/piste'), LiveDiscoveryOrigin.external);
+    expect(liveDiscoveryOrigin(source: 'partner'), LiveDiscoveryOrigin.external);
+    expect(liveDiscoveryOrigin(source: 'nexus'), LiveDiscoveryOrigin.unknown);
+  });
+
   test('le domaine du besoin est lu dans ses mots', () {
     expect(liveNeedDomain('un travail de secrétaire'), 'job');
     expect(liveNeedDomain('maison à louer'), 'property');

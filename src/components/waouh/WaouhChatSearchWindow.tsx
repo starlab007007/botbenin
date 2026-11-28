@@ -5,14 +5,15 @@ import { WaouhChatMarketBrief } from "@/components/waouh/WaouhChatMarketBrief";
 import { WaouhSellerBrief } from "@/components/waouh/WaouhSellerBrief";
 import type { PriceReference } from "@/lib/waouh/sellerBrief";
 import { GUIDED_KIND_LABEL, type GuidedKind } from "@/lib/waouh/guidedAsk";
-import { briefDelegateId, briefMatch, briefMoney } from "@/lib/waouh/chatMarketBrief";
+import { briefDelegateId, briefMatch, briefMoney, chatMarketBrief } from "@/lib/waouh/chatMarketBrief";
 import { SEARCH_STAGES, searchStage } from "@/lib/waouh/chatSearchStage";
 import "./waouh-search-live.css";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { WaouhProductResults, type WaouhResultCard } from "@/components/waouh/WaouhProductCard";
 import { WaouhReasoningFeed, useReasoningFeed } from "@/components/waouh/WaouhReasoningFeed";
 import { offerReachable, WaouhOfferActions } from "./WaouhOfferActions";
-import { waouhBuyer } from "../../../supabase/functions/_shared/waouh-track-sources";
+import { discoveryOrigin } from "../../../supabase/functions/_shared/waouh-track-sources";
+import { groupResultOrigins } from "@/lib/waouh/sourcePresentation";
 import { offerJourney, journeyCopy, journeyOutcomeCopy } from "@/lib/waouh/offerJourney";
 import { missionMatches, missionCriteria, normalizeMissionContext, missionEntity } from "../../../supabase/functions/_shared/waouh-mission-domain";
 import { resultKind } from "@/lib/waouh/convergence";
@@ -59,8 +60,8 @@ export function chatSearchOutcome(search: ChatSearch): { steps: ReasonStep[]; su
   const contactable = reachable.length;
   const summary: ReasonSummary = {
     found: results.length,
-    internal: results.filter(waouhBuyer).length,
-    external: results.filter(row => !waouhBuyer(row)).length,
+    internal: results.filter(row => discoveryOrigin(row) === "waouh").length,
+    external: results.filter(row => discoveryOrigin(row) === "external").length,
     inZone,
     contactable,
     bestPrice: (!search.kind || search.kind === "acheter") && prices.length ? Math.min(...prices) : null,
@@ -153,6 +154,12 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
   const failed = search?.status === "error";
   const selling = search?.kind === "vendre" || !!search?.priceReference;
   const copy = journeyOutcomeCopy(selling ? "vendre" : search?.kind);
+  const marketBrief = useMemo(() => !selling && search && revealed ? chatMarketBrief(orderedResults, {
+    city: search.city, budget: search.budget, query: search.goal,
+    focus: search.kind === "trouver" ? "find" : search.kind === "demander" ? "request" : undefined,
+    missionKind: search.kind === "opportunite" ? "opportunity" : search.kind === "service" ? "service" : search.kind === "prestation" ? "project" : undefined,
+  }) : null, [orderedResults, search, selling, revealed]);
+  const sourceGroups = groupResultOrigins(orderedResults.filter(row => row !== marketBrief?.pick?.result));
   const exchangeMode = selling ? "sell" : search?.kind && ["trouver", "demander", "service", "prestation", "opportunite"].includes(search.kind) ? "ask" : "buy";
   const asOffer = (row: WaouhResultCard) => {
     const fabric_id = row.fabric_id || briefDelegateId(row);
@@ -200,8 +207,8 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
             <WaouhSellerBrief results={orderedResults} reference={search.priceReference} city={search.city} query={search.goal}
               articleId={search.articleId ?? undefined} onWatch={search.articleId ? onWatch : undefined} watchBusy={watchBusy} />
           )}
-          {revealed && search && !selling && orderedResults.length > 0 && (
-            <WaouhChatMarketBrief onWatch={onWatch} watchBusy={watchBusy} key={search.id} results={orderedResults}
+          {revealed && search && marketBrief && orderedResults.length > 0 && (
+            <WaouhChatMarketBrief brief={marketBrief} onWatch={onWatch} watchBusy={watchBusy} key={search.id} results={orderedResults}
               city={search.city} budget={search.budget ?? null} kind={search.kind} query={search.goal}
               renderPrimary={requireAuth ? row => {
                 const offer = asOffer(row);
@@ -212,12 +219,8 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
               } : undefined} />
           )}
           {revealed && search && orderedResults.length > 0 && (
-            (selling ? [
-              { title: "Acheteurs sur WAOUH", rows: orderedResults.filter(waouhBuyer) },
-              { title: "Acheteurs · sources externes", rows: orderedResults.filter(row => !waouhBuyer(row)) },
-            ] : [{ title: journeyCopy(offerJourney(search.kind, ""), search.kind).other, rows: orderedResults }])
-              .filter(group => group.rows.length > 0).map(group => (
-                <details key={group.title} className="wsl-offers wsl-other-offers" open={selling || undefined}>
+            sourceGroups.map(group => (
+                <details key={group.origin} className="wsl-offers wsl-other-offers" open={selling && group.origin === "waouh" || undefined}>
                   <summary>{group.title} · {group.rows.length}</summary>
                   <WaouhProductResults guidedKind={search.kind ?? (selling ? "vendre" : "trouver")} guidedQuery={search.goal}
                     results={group.rows} onAction={onAction} roomActions={requireAuth ? row => {

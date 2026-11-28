@@ -4,7 +4,7 @@ import {productIdentity,coinAfriqueCatalog} from "./waouh-collection/commerce.ts
 import {freeDiscoveryResultFits,freeDiscoveryPlan,marketReference,procurementBuyerSignal} from "./waouh-free-discovery.ts";
 import {scoreFabricSignal,redactPublicContacts} from "./waouh-signal-fabric.ts";
 import {missionMatches} from "./waouh-mission-domain.ts";
-import {publicBuyerIntent, selectBuyerLeads} from "./waouh-track-sources.ts";
+import {discoveryOrigin, publicBuyerIntent, selectBuyerLeads} from "./waouh-track-sources.ts";
 import {discoveryRecordIdentity, publicSearchProfiles} from "./waouh-discovery-records.ts";
 const now=Date.parse("2026-11-17T12:00:00Z"),credit={attribution:"Publication originale"};
 
@@ -179,4 +179,11 @@ Deno.test("la recherche d’acheteurs utilise l’article et laisse le prix priv
   const profile = publicSearchProfiles("find_buyers", "Je vends : Samsung S25, prix 250000 FCFA", "Cotonou")[0];
   assert.match(profile.q, /^Samsung S25 /);
   assert.doesNotMatch(profile.q, /250000|Je vends/);
+});
+
+Deno.test("la provenance de la publication prime sur le format de la fiche", () => {
+  assert.equal(discoveryOrigin({fabric_id:"article:imported",source:"waouh_app",source_url:"https://example.org/piste"}),"external");
+  assert.equal(discoveryOrigin({fabric_id:"article:direct"}),"waouh");
+  assert.equal(discoveryOrigin({source_key:"partner"}),"external");
+  assert.equal(discoveryOrigin({source_key:"nexus"}),"unknown");
 });

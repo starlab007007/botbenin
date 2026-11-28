@@ -38,3 +38,6 @@ a.wgd-offer-primary{text-decoration:none}
 .wgd-bot-banner-follow [role=status]{flex-basis:100%}
 @media(max-width:520px){.wgd-bot-banner-cta{flex-basis:100%}}
 @media(max-width:520px){.wgd-heading{flex-direction:column;align-items:stretch;gap:8px}.wgd-heading-actions{justify-content:space-between}}
+
+.wgd-best{grid-template-columns:minmax(0,1fr)}
+.wgd-source-group>summary{font-weight:600;color:var(--gd-ink)}

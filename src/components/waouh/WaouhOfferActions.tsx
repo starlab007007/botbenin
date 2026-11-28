@@ -7,7 +7,7 @@ import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
 import { WaouhDelegateButton } from "./WaouhDelegateButton";
 import { WaouhDirectContact } from "./WaouhDirectContact";
 import "./waouh-market.css";
-import { offerChannels } from "@/lib/waouh/offerChannels";
+import { offerChannels, roomContactAllowed } from "@/lib/waouh/offerChannels";
 
 type Mode = "buy" | "sell" | "ask";
 
@@ -36,17 +36,7 @@ export function offerDealRoomPath(result: Pick<NexusDiscoveryResult, "fabric_id"
  * et autorisé. Seules ces offres peuvent être confiées à Bot ; les autres renvoient
  * vers l'annonce d'origine.
  */
-export function offerReachable(result: {
-  fabric_id?: string | null;
-  evidence?: Record<string, unknown> | null;
-  contact_policy?: { can_auto_contact?: boolean } | null;
-}): boolean {
-  const id = result.fabric_id || "";
-  if (id.startsWith("article:") || id.startsWith("buyer:")) return true;
-  const evidence = (result.evidence || {}) as Record<string, unknown>;
-  if (id.startsWith("catalog:") && (evidence.source === "partner" || evidence.has_contact === true || evidence.has_contact === "true")) return true;
-  return result.contact_policy?.can_auto_contact === true;
-}
+export const offerReachable = roomContactAllowed;
 
 /** Les offres dont le vendeur est joignable passent devant, l'ordre de pertinence est conservé à l'intérieur de chaque groupe. */
 export function joinableFirst<T extends Pick<NexusDiscoveryResult, "fabric_id" | "evidence" | "contact_policy">>(results: T[]): T[] {
@@ -86,7 +76,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
   const reachable = offerReachable(result);
   const externalApplication = kind === "opportunity" &&
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
-  const externalBuyerSource = mode === "sell" && !reachable &&
+  const externalSource = !externalApplication && !reachable &&
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
   const canOpen = !!result.fabric_id && (mode !== "sell" || (!!shared.articleId && reachable));
   const primary = canOpen && !externalApplication ? (
@@ -102,19 +92,19 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
       <ExternalLink size={15} aria-hidden="true" />Déposer sur le site de l’annonce
     </a>
   ) : null;
-  const viewBuyerSource = externalBuyerSource ? (
-    <a href={externalBuyerSource} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost">
-      <ExternalLink size={15} aria-hidden="true" />Voir la demande d’origine
+  const viewSource = externalSource ? (
+    <a href={externalSource} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost">
+      <ExternalLink size={15} aria-hidden="true" />{mode === "sell" ? "Voir la demande d’origine" : "Voir l’annonce d’origine"}
     </a>
   ) : null;
-  if (primaryOnly) return <>{primary}{applyOnSource}{viewBuyerSource}</>;
+  if (primaryOnly) return <>{applyOnSource ?? viewSource ?? primary}</>;
   return (
     <div className="wgd-offer-actions">
+      {viewSource}
       {primary}
       {(mode !== "sell" || reachable) && <WaouhDirectContact result={result} requireAuth={requireAuth} />}
       {applyOnSource}
-      {viewBuyerSource}
-      {!externalApplication && !externalBuyerSource && !reachable && result.source_url && <a href={result.source_url} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost"><ExternalLink size={15} aria-hidden="true" />Voir l’annonce d’origine</a>}
+
       <div className="wgd-offer-secondary">
         <span className="wgd-offer-unreachable">{reachable ? (offerChannels(result).includes("waouh") || result.fabric_id.startsWith("buyer:") ? "Échange WAOUH disponible" : "Contact autorisé via WAOUH") : "Contact via WAOUH à confirmer"}</span>
         {reachable && canOpen && <WaouhDelegateButton result={result} mode={mode} articleId={shared.articleId} discoveryKind={kind} missionContext={shared.missionContext}

@@ -21,6 +21,18 @@ function normalize(channel: unknown): OfferChannel | null {
   return null;
 }
 
+export function roomContactAllowed(result: {
+  fabric_id?: string | null;
+  evidence?: Record<string, unknown> | null;
+  contact_policy?: { can_auto_contact?: boolean } | null;
+}): boolean {
+  const id = result.fabric_id || "";
+  if (id.startsWith("article:") || id.startsWith("buyer:")) return true;
+  const evidence = result.evidence ?? {};
+  if (id.startsWith("catalog:") && (evidence.source === "partner" || evidence.has_contact === true || evidence.has_contact === "true")) return true;
+  return result.contact_policy?.can_auto_contact === true;
+}
+
 /** Tous les moyens de joindre le propriétaire d'une offre (application WAOUH, WhatsApp, e-mail, téléphone). */
 export function offerChannels(result: Loose): OfferChannel[] {
   const found = new Set<OfferChannel>();

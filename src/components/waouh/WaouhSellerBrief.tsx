@@ -3,6 +3,7 @@ import { Globe2, ShieldCheck, Users } from "lucide-react";
 import type { WaouhResultCard } from "@/components/waouh/WaouhProductCard";
 import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
 import { briefMoney } from "@/lib/waouh/chatMarketBrief";
+import { resultOriginText } from "@/lib/waouh/sourcePresentation";
 import { sellerBrief, type PriceReference } from "@/lib/waouh/sellerBrief";
 import { offerReachable } from "./WaouhOfferActions";
 import { WaouhDelegateButton } from "./WaouhDelegateButton";
@@ -27,6 +28,7 @@ export function WaouhSellerBrief({ results, reference, city, query, articleId, o
   if (!verdict && !buyers.length && !brief.priceNote) return null;
   const contactable = buyers.filter(row => row.fabric_id && offerReachable(row));
   const first = contactable[0];
+  const suggestion = first ?? buyers[0];
 
   return (
     <section className="wsl-brief" aria-label="Votre vente" data-testid="seller-brief">
@@ -67,6 +69,10 @@ export function WaouhSellerBrief({ results, reference, city, query, articleId, o
         <div><span><ShieldCheck size={13} aria-hidden="true" />Joignables</span><b>{contactable.length}</b></div>
       </div>
 
+      {!summaryOnly && suggestion && <div className="wsl-buyer-pick">
+        <span>Acheteur recommandé · {resultOriginText(suggestion)}</span>
+        <strong>{suggestion.title}</strong>
+      </div>}
       {!summaryOnly && first && articleId && (
         <WaouhDelegateButton result={first as never} mode="sell" discoveryKind="sale" articleId={articleId}
           city={city} label="Confier la vente à Bot"

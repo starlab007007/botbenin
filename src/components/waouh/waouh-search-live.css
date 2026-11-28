@@ -124,3 +124,6 @@
 
 .wsl-seller-position{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:7px;font-size:12px;color:var(--wsl-muted)}
 .wsl-seller-position b{color:var(--wsl-ink,#172033);font-variant-numeric:tabular-nums}
+
+.wsl-origin,.wsl-buyer-pick>span{font-size:12px;color:var(--wsl-muted)}
+.wsl-buyer-pick{display:grid;gap:3px;padding:4px 2px}

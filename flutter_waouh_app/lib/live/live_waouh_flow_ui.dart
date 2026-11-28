@@ -107,6 +107,7 @@ class WaouhOfferCard extends StatelessWidget {
     this.city,
     this.verified = false,
     this.contactLabel,
+    this.sourceLabel,
     this.best = false,
     this.own = false,
     this.busy = false,
@@ -125,7 +126,7 @@ class WaouhOfferCard extends StatelessWidget {
   final String? photo;
   final List<String> photos;
   final Map<String,String> priorityFacts;
-  final String? city, contactLabel;
+  final String? city, contactLabel, sourceLabel;
   final bool verified, best, own, busy;
   final VoidCallback? onWant;
   final VoidCallback? onBot;
@@ -162,6 +163,8 @@ class WaouhOfferCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
+              if (sourceLabel != null)
+                Text(sourceLabel!, style: const TextStyle(fontSize: 12, color: _muted)),
               const SizedBox(height: 8),
               Row(children: [
                 if (showPriceTag) ...[WaouhPricePill(tag), const SizedBox(width: 8)],
