@@ -2,17 +2,15 @@
 // Deal Room : propriétaire sans compte WAOUH.
 // Bot le joint par WhatsApp avec un lien qui ouvre l'échange sans application ni compte,
 // relaie les nouveautés de l'échange, et reçoit ses réponses (WhatsApp ou lien).
-// Règle prudente : seuls les partenaires, entreprises publiques et personnes ayant
-// elles-mêmes publié leur offre ou initié le contact sont joints automatiquement.
+// Un premier envoi requiert un opt-in ou un accord partenaire enregistré.
 import { CENTRAL_WAHA_SESSION, centralWhatsAppHealth } from "./waouh-central-whatsapp.ts";
 import { decryptPhone, encryptPhone, hashPhone, sha256Hex } from "./waouh-tel/crypto.ts";
 import { normalizeE164, phoneLast4 } from "./waouh-tel/phone.ts";
-import { roomGuestBasisAllowed, type ContactPurpose } from "./waouh-external-contact-permission.ts";
+import { permitsRoomWhatsApp, type ContactPurpose } from "./waouh-external-contact-permission.ts";
 
 export const ROOM_GUEST_ACTOR = "00000000-0000-4000-8000-0000000ae01e";
 export const ROOM_GUEST_TEMPLATE = "deal_room_guest_outreach";
 const SITE = "https://bot.bj";
-const ALLOWED_CONSENT = new Set(["public_business", "initiated", "opt_in", "partner_contract"]);
 const GUEST_NOTICES: Record<string, string> = {
   message: "Le vendeur vous a écrit dans l’échange.",
   propose: "Le vendeur a fait une contre-proposition. Relisez-la et confirmez ou refusez.",
@@ -27,7 +25,7 @@ export const roomGuestReference = (roomId: string) => `DR-${roomId.replace(/-/g,
 const guestLink = (token: string) => `${SITE}/echange-deal#${token}`;
 const money = (n: unknown) => new Intl.NumberFormat("fr-FR").format(Number(n) || 0);
 
-type RoomContact = { phone: string; name: string | null; basis: "partner" | "public_business" | "initiated" | "listing_owner" | "listing_contact"; contactId: string | null };
+type RoomContact = { phone: string; name: string | null; basis: "partner" | "initiated"; contactId: string | null };
 
 /** A sale room keeps the item and the buyer together in its stable source reference. */
 export function roomSaleSource(sourceRef: string) {
@@ -41,12 +39,8 @@ function canShareSource(sourceRef: string): boolean {
   );
 }
 
-/** Contact joignable automatiquement pour une offre, ou null. */
-/** Plafonds du premier message automatique (numéro publié dans l'annonce, après « Confier à l'avatar »). */
-export const LISTING_CONTACT_DAILY_PER_BUYER = 10;
-export const LISTING_CONTACT_DAILY_GLOBAL = 60;
-
-export async function resolveRoomContact(sb: any, sourceRef: string, opts: { delegated?: boolean } = {}): Promise<RoomContact | null> {
+/** Resolve a contact that can receive a first WhatsApp message. */
+export async function resolveRoomContact(sb: any, sourceRef: string): Promise<RoomContact | null> {
   sourceRef = roomSaleSource(sourceRef)?.fabricId ?? sourceRef;
   if (sourceRef.startsWith("catalog:")) {
     const { data: row } = await sb.from("waouh_unified_catalog")
@@ -55,8 +49,6 @@ export async function resolveRoomContact(sb: any, sourceRef: string, opts: { del
     const phone = normalizeE164(row.vendeur_whatsapp || row.vendeur_phone);
     if (!phone) return null;
     if (row.source === "partner") return { phone, name: row.vendeur_nom ?? null, basis: "partner", contactId: null };
-    // Vendeur ayant lui-même publié son offre auprès de WAOUH.
-    if (row.source === "chat") return { phone, name: row.vendeur_nom ?? null, basis: "listing_owner", contactId: null };
     return null;
   }
   if (sourceRef.startsWith("external:")) {
@@ -64,25 +56,22 @@ export async function resolveRoomContact(sb: any, sourceRef: string, opts: { del
       .select("entity_id,actor_name").eq("id", sourceRef.slice(9)).maybeSingle();
     if (!signal?.entity_id) return null;
     const { data: rows } = await sb.from("waouh_entity_contacts")
-      .select("id,channel,value_encrypted,consent_state,is_public_business,contactability_level,verification_status,is_whatsapp_reachable")
-      .eq("entity_id", signal.entity_id).in("channel", ["whatsapp", "phone"]).limit(20);
+      .select("id,channel,value_encrypted,consent_state,is_whatsapp_reachable")
+      .eq("entity_id", signal.entity_id).in("channel", ["whatsapp", "phone"])
+      .in("consent_state", ["opt_in", "partner_contract"]).limit(20);
     for (const row of rows ?? []) {
-      if (!row.value_encrypted || row.consent_state === "revoked") continue;
-      const qualified = row.is_public_business === true || ALLOWED_CONSENT.has(String(row.consent_state));
-      // Numéro publié dans l'annonce : l'acheteur a confié la démarche à l'avatar, et le numéro est bien sur WhatsApp.
-      const listing = opts.delegated === true && row.is_whatsapp_reachable === true && row.verification_status === "reachable"
-        && /^C[1-5]$/.test(String(row.contactability_level));
-      if (!qualified && !listing) continue;
+      if (!row.value_encrypted || !permitsRoomWhatsApp(row)) continue;
       let phone: string | null = null;
-      try { phone = normalizeE164(await decryptPhone(row.value_encrypted)); } catch { phone = null; }
-      if (phone) return { phone, name: signal.actor_name ?? null, basis: row.is_public_business === true ? "public_business" : qualified ? "initiated" : "listing_contact", contactId: row.id };
+      try { phone = normalizeE164(await decryptPhone(row.value_encrypted)); } catch { continue; }
+      if (phone) return { phone, name: signal.actor_name ?? null,
+        basis: row.consent_state === "partner_contract" ? "partner" : "initiated", contactId: row.id };
     }
   }
   return null;
 }
 
 /** L'offre a-t-elle un interlocuteur joignable (membre WAOUH ou contact autorisé) ? */
-export async function sourceReachable(sb: any, sourceRef: string, delegated = false): Promise<boolean> {
+export async function sourceReachable(sb: any, sourceRef: string): Promise<boolean> {
   const sale = roomSaleSource(sourceRef);
   if (sale?.fabricId.startsWith("buyer:")) {
     const { data } = await sb.from("waouh_buyer_profiles").select("id")
@@ -93,7 +82,7 @@ export async function sourceReachable(sb: any, sourceRef: string, delegated = fa
     const { data } = await sb.from("waouh_articles").select("id").eq("id", sourceRef.slice(8)).eq("status", "active").maybeSingle();
     return !!data;
   }
-  return !!(await resolveRoomContact(sb, sourceRef, { delegated }));
+  return !!(await resolveRoomContact(sb, sourceRef));
 }
 
 export async function enqueue(sb: any, phone: string, text: string, payload: Record<string, unknown>, dedupe: string) {
@@ -115,25 +104,6 @@ export async function notifyOwner(sb: any, roomId: string, text: string, key: st
     dedupe_key: key, payload: { text, url: `/app/deal-room?room_id=${roomId}`, room_id: roomId },
   });
   if (error && error.code !== "23505") console.warn("[room-guest] notice", error.code);
-}
-
-/** Premier message automatique : session saine et plafonds quotidiens par acheteur et au total. */
-async function listingContactAllowed(sb: any, ownerId: string | null | undefined): Promise<boolean> {
-  try { if (!(await centralWhatsAppHealth()).working) return false; } catch { return false; }
-  const since = new Date(); since.setUTCHours(0, 0, 0, 0);
-  const { count: global } = await sb.from("waouh_room_guests").select("room_id", { count: "exact", head: true })
-    .eq("consent_basis", "listing_contact").gte("created_at", since.toISOString());
-  if ((global ?? 0) >= LISTING_CONTACT_DAILY_GLOBAL) return false;
-  if (ownerId) {
-    const { data: rooms } = await sb.from("waouh_deal_room_links").select("id").eq("owner_id", ownerId);
-    const ids = (rooms ?? []).map((r: any) => r.id);
-    if (ids.length) {
-      const { count: mine } = await sb.from("waouh_room_guests").select("room_id", { count: "exact", head: true })
-        .eq("consent_basis", "listing_contact").gte("created_at", since.toISOString()).in("room_id", ids);
-      if ((mine ?? 0) >= LISTING_CONTACT_DAILY_PER_BUYER) return false;
-    }
-  }
-  return true;
 }
 
 /**
@@ -164,17 +134,11 @@ export async function reachRoomOwner(sb: any, roomId: string): Promise<"joined" 
     return ok === true ? ("pending" as const) : ("unreachable" as const);
   };
   const { data: link } = await sb.from("waouh_deal_room_links")
-    .select("owner_id,control_mode,expires_at,active,blocked_reason").eq("id", roomId).maybeSingle();
+    .select("active,blocked_reason").eq("id", roomId).maybeSingle();
   if (!link?.active || link.blocked_reason) return "unreachable";
-  const delegated = link.control_mode === "bot" && Date.parse(link.expires_at) > Date.now();
-  const contact = await resolveRoomContact(sb, String(comp.source_ref || ""), { delegated });
+  const contact = await resolveRoomContact(sb, String(comp.source_ref || ""));
   if (!contact) return await waitForContact();
-  // Politique du propriétaire : contact ayant donné son accord ou professionnel public uniquement.
   const purpose: ContactPurpose = roomSaleSource(String(comp.source_ref || "")) ? "prospection" : "offer_request";
-  if (!roomGuestBasisAllowed(contact.basis, purpose)) return await waitForContact();
-  if (contact.basis === "listing_contact" && (
-    existing?.phone_encrypted ? !(await centralWhatsAppHealth()).working : !(await listingContactAllowed(sb, link?.owner_id))
-  )) return await waitForContact();
   const phoneHash = await hashPhone(contact.phone);
   const { data: refused } = await sb.from("waouh_room_guests").select("room_id").eq("phone_hash", phoneHash).eq("status", "stopped").limit(1);
   if (refused?.length) return "unreachable";
@@ -205,10 +169,8 @@ export async function reachRoomOwner(sb: any, roomId: string): Promise<"joined" 
   await enqueue(sb, contact.phone,
     sale
       ? `Bonjour${contact.name ? ` ${contact.name}` : ""}, un vendeur WAOUH vous propose « ${comp.title} » en réponse à votre demande. Répondez ici ou ouvrez l’échange : ${guestLink(token)} · Réf. ${reference} · Répondez STOP pour ne plus être contacté.`
-      : contact.basis === "listing_contact"
-      ? `Bonjour${contact.name ? ` ${contact.name}` : ""}, je suis l’assistant WAOUH d’${who === "un candidat" ? "un candidat" : "un acheteur"} intéressé par ${what} « ${comp.title} », publiée en ligne avec ce numéro. Il souhaite en discuter avec vous. Répondez simplement ici, ou ouvrez l’échange sans application ni compte : ${guestLink(token)} · Réf. ${reference} · Répondez STOP pour ne plus être contacté.`
       : `Bonjour${contact.name ? ` ${contact.name}` : ""}, ${who} passe par WAOUH pour ${what} « ${comp.title} ». Son assistant va vous écrire pour en discuter. Répondez simplement ici, ou ouvrez l’échange sans application ni compte : ${guestLink(token)} · Réf. ${reference} · Répondez STOP pour ne plus être contacté.`,
-    { room_id: roomId, reference, first_contact: true, purpose }, firstKey);
+    { room_id: roomId, reference, first_contact: true, purpose, contact_id: contact.contactId }, firstKey);
   // Bot écrit tout de suite (proposition initiale), puis ce message est relayé.
   await sb.rpc("waouh_room_tick", { p_limit: 1, p_room_id: roomId });
   await relayRoomGuests(sb, roomId);
