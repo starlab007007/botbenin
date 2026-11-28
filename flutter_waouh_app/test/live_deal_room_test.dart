@@ -63,6 +63,28 @@ void main(){
   expect(sent['outcome'],'retained');expect(sent['text'],'Entretien lundi');
   await tester.pumpWidget(const SizedBox.shrink());await tester.runAsync(()=>api.client.dispose());
  },timeout:const Timeout(Duration(seconds:60)));
+ testWidgets('receipt keeps optional proof folded and confirms the displayed version',(tester)async{
+  final api=await serviceFor(tester);
+  api.data={
+   ...api.data,
+   'buyer':true,
+   'control_mode':'manual',
+   'allowed_actions':['receipt'],
+   'agreement':{...(api.data['agreement'] as Map),'status':'accepted'},
+   'guidance':{'schema':'waouh.room_guidance.v1','status':'active','action':'receipt','action_label':'Confirmer la réception'},
+  };
+  await tester.pumpWidget(MaterialApp(home:LiveDealRoomScreen(roomId:'room',service:api,ownerScope:'owner')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton,'Confirmer la réception'));
+  await tester.pumpAndSettle();
+  expect(find.text('Ajouter une note ou une photo'),findsOneWidget);
+  expect(find.text('Note'),findsNothing);
+  expect(api.calls,isNot(contains('receipt')));
+  await tester.tap(find.widgetWithText(FilledButton,'J’ai reçu'));
+  await tester.pumpAndSettle();
+  expect(api.requests.lastWhere((r)=>r['action']=='receipt')['version'],3);
+  await tester.pumpWidget(const SizedBox.shrink());await tester.runAsync(()=>api.client.dispose());
+ },timeout:const Timeout(Duration(seconds:60)));
  testWidgets('manual takeover keeps the same room and its history',(tester)async{
   final api=await serviceFor(tester);await tester.pumpWidget(MaterialApp(home:LiveDealRoomScreen(roomId:'room',service:api,ownerScope:'owner')));await tester.pumpAndSettle();
   final scrollable=find.byType(Scrollable).first;

@@ -64,12 +64,6 @@ a.wr-primary{display:flex;align-items:center;justify-content:center;min-height:4
 .wr-room-amount{text-align:right;display:grid;max-width:12rem}
 .wr-room-amount strong{font-size:clamp(.88rem,3.6vw,1.15rem);white-space:nowrap}
 .wr-journey{border:1px solid #e0e7f1;background:#fff;border-radius:24px;padding:18px;box-shadow:0 10px 28px #20384f08}
-.wr-journey-line{display:grid;gap:11px}
-.wr-journey-line>div{display:grid;grid-template-columns:22px 72px minmax(0,1fr);align-items:center;gap:5px;padding:4px 0;color:#586980;font-size:.84rem}
-.wr-journey-line>div:first-child svg{color:#168474}
-.wr-journey-line>div.is-current{background:#eef3ff;color:#214784;border-radius:13px;padding:10px 6px;margin:0 -6px}
-.wr-journey-line p,.wr-journey-line h2{margin:0;font-size:inherit;overflow-wrap:anywhere}
-.wr-journey-line h2{font-weight:700}
 .wr-journey-actor{display:inline-block;margin:12px 0 0;background:#f1f4f9;color:#435673;padding:3px 8px;border-radius:8px;font-size:.76rem;font-weight:650}
 .wr-journey-note{font-size:.83rem;color:#53617a;margin:8px 0 0}
 .wr-journey .wr-guide-action{margin-top:12px;width:100%;min-height:46px;justify-content:center;gap:8px;background:#264b92;font-size:.9rem;font-weight:650}
@@ -86,9 +80,21 @@ a.wr-primary{display:flex;align-items:center;justify-content:center;min-height:4
 .wr-immersive .wr-sheet{border-radius:22px;max-width:530px}
 .wr-immersive .wr-sheet h2{font-weight:700;letter-spacing:-.025em}
 .wr-immersive .wr-primary{background:#264b92}
-@media(max-width:340px){.wr-immersive{padding-inline:12px}.wr-immersive .wr-topbar{margin-inline:-12px}.wr-journey-line>div{grid-template-columns:18px 59px minmax(0,1fr)}.wr-room-hero:has(img){grid-template-columns:40px minmax(0,1fr) auto}.wr-room-image{width:40px;height:40px}}
+@media(max-width:340px){.wr-immersive{padding-inline:12px}.wr-immersive .wr-topbar{margin-inline:-12px}.wr-room-hero:has(img){grid-template-columns:40px minmax(0,1fr) auto}.wr-room-image{width:40px;height:40px}}
 .wr-immersive h1,.wr-immersive h2,.wr-immersive h3{font-family:inherit}
 @media(prefers-reduced-motion:no-preference){
  .wr-journey .wr-guide-task{animation:wr-phase-in .18s ease-out}
  @keyframes wr-phase-in{from{opacity:.65;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
 }
+
+.wr-journey-heading{display:flex;align-items:center;gap:10px}
+.wr-journey-heading h2{margin:0;font-size:1.12rem;line-height:1.35}
+.wr-journey-heading .wr-journey-actor{margin:0 0 0 auto}
+.wr-journey-complete{background:#f1faf6;border-color:#cfebe0;color:#126147}
+.wr-journey-complete h2{color:inherit}
+.wr-immersive .wr-journey-rating{min-height:44px}
+.wr-journey-progress{margin:8px 0 0;font-size:.82rem;color:#52627a}
+.wr-journey-progress summary{cursor:pointer;display:list-item;padding:10px 0}
+.wr-journey-progress p{margin:4px 0}
+.wr-journey-progress button{margin:6px 6px 0 0}
+.wr-sheet > .wr-journey-progress{clear:both;margin:12px 0}

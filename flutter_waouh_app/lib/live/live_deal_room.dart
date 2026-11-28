@@ -292,46 +292,55 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  }
  Future<void> shareSeller(bool open)async{final d=await act('share_link');if(d==null||d['url']==null)return;final out=open?'${d['text']}':'${d['url']}';try{await Clipboard.setData(ClipboardData(text:out));if(mounted)setState(()=>notice=open?'Message copié. Collez-le dans la discussion de l’annonce.':'Lien copié. Envoyez-le au vendeur par le moyen de votre choix.');}catch(_){if(mounted)setState(()=>notice=out);}final src=d['source_url'];if(open&&src is String&&src.isNotEmpty){final uri=Uri.tryParse(src);if(uri!=null)await launchUrl(uri,mode:LaunchMode.externalApplication);}}
  Future<void> copyInvite()async{final d=await act('invite');if(d?['token']==null)return;try{await Clipboard.setData(ClipboardData(text:'https://bot.bj/app/premium#invite=${d!['token']}'));if(mounted)setState(()=>notice='Invitation copiée. Partagez-la pour que l’interlocuteur rejoigne cet échange.');}catch(_){if(mounted)setState(()=>notice='Invitation préparée : https://bot.bj/app/premium#invite=${d!['token']}');}}
- // Réception honnête : confirmation mutuelle (demandeur et interlocuteur), avec note/photo
- // facultatives. Jamais de vocabulaire de suivi coursier — seule une remise de la main à la main est décrite.
  Future<void> receiptPanel() async {
-  final r=room;if(r==null)return;
+  final r=room;
+  if(r==null)return;
   final buyer=r['buyer']==true;
   final version=r['current_offer_version'];
-  final note=TextEditingController();
-  String? photoUrl;bool uploading=false;
-  final confirmed=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,backgroundColor:Colors.white,
+  final account=owner;
+  final id=roomId;
+  var note='';
+  String? photoUrl;
+  var uploading=false;
+  final confirmed=await showModalBottomSheet<bool>(
+   context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,
    builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>Padding(
-    padding:EdgeInsets.fromLTRB(20,22,20,20+MediaQuery.of(ctx).viewInsets.bottom),
+    padding:EdgeInsets.fromLTRB(20,4,20,20+MediaQuery.viewInsetsOf(ctx).bottom),
     child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     Text(buyer?'Confirmer la réception':'Confirmer la remise',style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),
-     const SizedBox(height:8),
-     Text(buyer?'Vous confirmez avoir reçu l’article ou le service convenu. Une note ou une photo sont facultatives.':'Vous confirmez avoir remis l’article ou le service convenu à l’autre partie. Une note ou une photo sont facultatives.',style:const TextStyle(fontSize:13,color:Colors.black54)),
-     const SizedBox(height:16),
-     TextField(controller:note,maxLength:500,maxLines:3,decoration:const InputDecoration(labelText:'Note (facultatif)',border:OutlineInputBorder())),
-     const SizedBox(height:8),
-     if(photoUrl!=null)Padding(padding:const EdgeInsets.only(bottom:10),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.network(photoUrl!,height:150,fit:BoxFit.cover))),
-     OutlinedButton.icon(
-      onPressed:uploading?null:()async{
-       final file=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82,maxWidth:1600);
-       if(file==null)return;
-       update(()=>uploading=true);
-       try{final url=await nexus.uploadSharedImage(file);update((){photoUrl=url;uploading=false;});}
-       catch(_){update(()=>uploading=false);if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Photo non ajoutée. Réessayez.')));}
-      },
-      icon:uploading?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_a_photo_outlined,size:18),
-      label:Text(photoUrl!=null?'Changer la photo':'Ajouter une photo (facultatif)'),
+     Text(buyer?'Réception':'Remise',style:Theme.of(ctx).textTheme.titleLarge),
+     ExpansionTile(
+      title:const Text('Ajouter une note ou une photo'),
+      tilePadding:EdgeInsets.zero,
+      expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+      children:[
+       TextFormField(initialValue:note,maxLength:500,maxLines:2,onChanged:(value)=>note=value,decoration:const InputDecoration(labelText:'Note')),
+       OutlinedButton.icon(
+        onPressed:uploading?null:()async{
+         update(()=>uploading=true);
+         try{
+          final file=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82,maxWidth:1600);
+          if(file==null||!ctx.mounted)return;
+          final url=await nexus.uploadSharedImage(file);
+          if(ctx.mounted)update(()=>photoUrl=url);
+         }catch(_){
+          if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Photo non ajoutée.')));
+         }finally{
+          if(ctx.mounted)update(()=>uploading=false);
+         }
+        },
+        icon:uploading?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_a_photo_outlined,size:18),
+        label:Text(photoUrl!=null?'Changer la photo':'Ajouter une photo'),
+       ),
+      ],
      ),
-     const SizedBox(height:18),
-     FilledButton(onPressed:uploading?null:()=>Navigator.pop(ctx,true),child:Text(buyer?'Confirmer la réception':'Confirmer la remise')),
-     TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Annuler')),
+     if(photoUrl!=null)Padding(padding:const EdgeInsets.only(bottom:10),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.network(photoUrl!,height:120,fit:BoxFit.cover))),
+     FilledButton(onPressed:uploading?null:()=>Navigator.pop(ctx,true),child:Text(buyer?'J’ai reçu':'J’ai remis')),
     ])),
    )),
   );
-  if(confirmed==true&&mounted){
-   await act('receipt',{'version':version,if(note.text.trim().isNotEmpty)'text':note.text.trim(),if(photoUrl!=null)'photo_url':photoUrl});
+  if(confirmed==true&&mounted&&owner==account&&roomId==id){
+   await act('receipt',{'version':version,if(note.trim().isNotEmpty)'text':note.trim(),if(photoUrl!=null)'photo_url':photoUrl});
   }
-  note.dispose();
  }
  Widget _receiptRow(String label,dynamic at,String note,dynamic photo)=>Padding(
   padding:const EdgeInsets.only(bottom:8),
@@ -436,12 +445,8 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   return Semantics(liveRegion:true,child:Container(
    padding:const EdgeInsets.all(12),
    decoration:BoxDecoration(color:const Color(0xFFEDF3FF),borderRadius:BorderRadius.circular(16)),
-   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text('$count confirmation${count==1?'':'s'} sur 2 · Version ${agreement['version']}',
-     style:const TextStyle(fontWeight:FontWeight.w700)),
-    Text('Vous · ${mine?'Confirmé':'En attente'}'),
-    Text('Interlocuteur · ${other?'Confirmé':'En attente'}'),
-   ]),
+   child:Text('$count confirmation${count==1?'':'s'} sur 2',
+    style:const TextStyle(fontWeight:FontWeight.w700)),
   ));
  }
 
@@ -566,20 +571,20 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
       actionLabel:((r['flow'] as Map?)?['action_label']??guide?['action_label'])?.toString(),
       onAction:action==null||!roomGuideActions.contains(action)||awaitingReview?null:()=>unawaited(guideAction(action)),
      ),
-    if(a!=null) ...[
+    if(a?['status']=='proposed'&&a!=null) ...[
      const SizedBox(height:12),
      agreementProgress(r,a),
-     if(a['status']=='accepted'&&(a['terms'] as Map)['delivery_mode']=='delivery')deliveryBox(),
      if(guide==null&&reviewVersion==null&&canConfirmAgreement(r))
       button('Relire les conditions',()=>openAgreementReview(a['version'] as int),primary:true),
     ],
+    if(a?['status']=='accepted'&&(a?['terms'] as Map?)?['delivery_mode']=='delivery')deliveryBox(),
     if(r['is_owner']==true&&bot&&r['closed']!=true&&action!='takeover')
      TextButton(onPressed:busy?null:()=>act('takeover',{'mandate_revision':r['mandate_revision']}),child:const Text('Reprendre la main')),
     card([
      ListTile(
       key:conversationKey, dense:true, contentPadding:EdgeInsets.zero,
       title:const Text('Conversation'),
-      subtitle:!showConversation&&recent is Map?Text(recent['text']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis):null,
+      subtitle:!showConversation&&guide?['status']!='completed'&&recent is Map?Text(recent['text']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis):null,
       trailing:Icon(showConversation?Icons.expand_less:Icons.expand_more),
       onTap:()=>setState(()=>conversationOpen=!showConversation),
      ),
@@ -608,7 +613,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     if(r['evidence'] is Map&&r['evidence']['issue']!=null)
      card([Text('Problème signalé · ${r['evidence']['issue']}')]),
     Card(child:ExpansionTile(
-     title:const Text('Détails et actions'), dense:true,
+     title:const Text('Détails'), dense:true,
      childrenPadding:const EdgeInsets.fromLTRB(14,0,14,12),
      expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
      children:[

@@ -31,4 +31,12 @@ describe('room flow projection', () => {
       .toMatchObject({done: 'Échange ouvert', current: 'Dossier à vérifier', next: null});
     expect(roomFlow({})).toBeNull();
   });
+
+  it('distinguishes asking for the last confirmation from completion', () => {
+    const closure = {...guidance, phase: 'closure', actor: 'counterparty', action: null, title: 'Dernière confirmation attendue'};
+    expect(roomFlow({guidance:closure})).toMatchObject({current: 'En attente de l’autre partie', action_label: null});
+    expect(roomFlow({guidance:{...closure, status:'completed', action:'rating'}}))
+      .toMatchObject({current: 'Échange clôturé', actor:'', next:null, action_label: 'Donner un avis'});
+  });
+
 });
