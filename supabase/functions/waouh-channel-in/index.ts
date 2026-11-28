@@ -2510,7 +2510,7 @@ Deno.serve(async (req) => {
       city,
       coreResults,
       saleArticleId: core.article_id ?? null,
-      refreshOwnerId: channel === "web" && chatControl.automation_enabled !== false ? user.auth_user_id ?? authUserId : null,
+      refreshOwnerId: channel === "web" ? user.auth_user_id ?? authUserId : null,
     });
     const results: any[] = nexus.results;
     // Une valeur explicite du moteur reste prioritaire ; sinon NEXUS fournit

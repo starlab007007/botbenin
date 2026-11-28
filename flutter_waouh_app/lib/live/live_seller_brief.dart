@@ -235,32 +235,6 @@ class LiveSellerBriefCard extends StatelessWidget {
           else if (onWatch != null)
             OutlinedButton(onPressed: delegating ? null : onWatch, child: const Text('Activer la veille acheteurs')),
         ]),
-            const SizedBox(height: 10),
-            if (delegated)
-              OutlinedButton.icon(
-                onPressed: onFollow,
-                icon: const Icon(Icons.timeline_outlined, size: 18),
-                label: const Text('Bot s’en occupe · Suivre'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: delegating ? null : onDelegate,
-                icon: delegating
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.handshake_outlined, size: 18),
-                label: Text(buyers.length > 1
-                    ? 'Confier la vente à Bot · ${buyers.length > 4 ? 4 : buyers.length} acheteurs'
-                    : 'Confier la vente à Bot'),
-              ),
-          ] else
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'Votre annonce reste visible. Dites-moi « Bot, occupe-t’en » et je cherche des acheteurs en continu, puis je vous préviens.',
-                style: const TextStyle(fontSize: 12.5, height: 1.5, color: Colors.black54),
-              ),
-            ),
-        ]),
       ),
     );
   }
