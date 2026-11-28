@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'live_network_invite.dart';
 
 import '../main.dart' as legacy;
 import 'avatar/live_avatar_controller.dart';
@@ -1501,6 +1502,8 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
             ]else...[
               if(_loading)const Padding(padding:EdgeInsets.all(12),child:Row(children:[SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2)),SizedBox(width:10),Text('Bot recherche les offres…',style:TextStyle(fontSize:12,color:essentialMuted))])),
               if(_error!=null)const Padding(padding:EdgeInsets.all(12),child:Text('La recherche n’a pas abouti. Réessayez.',style:TextStyle(color:Colors.red))),
+              if (widget.mode == LiveAvatarCommerceMode.sell && !_loading && _response != null)
+                const LiveNetworkInvite(),
               if(results.isNotEmpty)...[
                 if(widget.mode==LiveAvatarCommerceMode.sell)Padding(padding:const EdgeInsets.only(bottom:10),child:LiveMyArticleCard(title:_goal.text.trim(),floor:double.tryParse(_priceFloor),city:_city.text,photos:_sellPhotos,notes:_sellNotes)),
                 widget.mode!=LiveAvatarCommerceMode.sell?OutlinedButton(onPressed:()=>context.go('/app/nexus?${Uri(queryParameters:{'q':_goal.text,'city':_city.text,'budget':_budget.text}).query}'),child:const Text('Choisir une offre à confier à Bot')):LiveBotNextStep(service:_nexus,mode:commerceMode,goal:_goal.text.trim(),city:_city.text,budget:double.tryParse(_budget.text.replaceAll(RegExp(r'[^0-9.]'),'')),items:results,articleId:widget.mode==LiveAvatarCommerceMode.sell?_selectedArticle:null,priceFloor:widget.mode==LiveAvatarCommerceMode.sell?double.tryParse(_priceFloor):null),

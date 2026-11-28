@@ -402,6 +402,32 @@ async function processCommerce(db:Db,job:Job):Promise<Report> {
     reason:selected.length ? undefined : "no_qualified_commerce"};
 }
 
+async function finishCollectionJob(db: Db, job: Job): Promise<Report> {
+  let report: Report;
+  try {
+    report = job.handler === "web" ? await discoverWeb(db,job) : job.handler === "feed" ? await processFeed(db, job) : await processCommerce(db, job);
+  } catch (error) {
+    report = error instanceof SourceReadError
+      ? {status:error.retryable?'failed':'blocked',reason:error.code,retryable:error.retryable}
+      : error instanceof DocumentEngineError
+      ? {status:error.retryable?'failed':'blocked',reason:error.code,retryable:error.retryable}
+      : error instanceof CollectionError
+      ? {status: error.retryable ? "failed" : "blocked", reason: error.reason, retryable: error.retryable}
+      : {status: "failed", reason: "source_request_failed", retryable: true};
+  }
+  if (!await rpc(db, "waouh_collection_finish_with_source", {
+    p_job: job.id, p_token: job.lease_token, p_report: report,
+  })) throw new CollectionError("collection_lease_lost");
+  return report;
+}
+
+export async function runCollectionPilot(db: Db, targetId: string) {
+  const job = await rpc(db, "waouh_collection_claim_pilot", {p_target: targetId}) as Job | null;
+  if (!job) return {processed: 0};
+  const report = await finishCollectionJob(db, job);
+  return {processed: 1, report};
+}
+
 export async function runCollectionTick(db: Db,handlers:Handler[]=supportedHandlers) {
   let scheduled = 0;
   for (const handler of handlers) {
@@ -413,21 +439,7 @@ export async function runCollectionTick(db: Db,handlers:Handler[]=supportedHandl
   for (let index = 0; index < 2; index++) {
     const job = await rpc(db, "waouh_collection_claim_targeted", {p_handlers:handlers}) as Job | null;
     if (!job) break;
-    let report: Report;
-    try {
-      report = job.handler === "web" ? await discoverWeb(db,job) : job.handler === "feed" ? await processFeed(db, job) : await processCommerce(db, job);
-    } catch (error) {
-      report = error instanceof SourceReadError
-        ? {status:error.retryable?'failed':'blocked',reason:error.code,retryable:error.retryable}
-        : error instanceof DocumentEngineError
-        ? {status:error.retryable?'failed':'blocked',reason:error.code,retryable:error.retryable}
-        : error instanceof CollectionError
-        ? {status: error.retryable ? "failed" : "blocked", reason: error.reason, retryable: error.retryable}
-        : {status: "failed", reason: "source_request_failed", retryable: true};
-    }
-    if (!await rpc(db, "waouh_collection_finish_with_source", {
-      p_job: job.id, p_token: job.lease_token, p_report: report,
-    })) throw new CollectionError("collection_lease_lost");
+    const report = await finishCollectionJob(db, job);
     processed++;
     outcomes[report.status] = (outcomes[report.status] || 0) + 1;
   }

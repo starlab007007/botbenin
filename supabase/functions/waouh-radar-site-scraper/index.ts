@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { moduleRequestGate } from "../_shared/waouh-module-request.ts";
 import { requireRuntimeOrAdmin } from "../_shared/waouh-runtime-auth.ts";
 import { waouhCorsHeaders } from "../_shared/waouh-auth.ts";
-import { inspectCollectionProvider, runCollectionTick } from "../_shared/waouh-collection/worker.ts";
+import { inspectCollectionProvider, runCollectionPilot, runCollectionTick } from "../_shared/waouh-collection/worker.ts";
 import {collectionOverview,collectionControlPatch,publicSourceConfiguration} from '../_shared/waouh-collection/control.ts';
 import {engineAdmin,DocumentEngineError} from '../_shared/waouh-collection/engines.ts';
 import {catalogAdmin} from '../_shared/waouh-collection/registry.ts';
@@ -41,6 +41,13 @@ Deno.serve(async (req) => {
     }
     if (body?.action === "collection.inspect") {
       return Response.json(await inspectCollectionProvider(db),{headers:waouhCorsHeaders});
+    }
+    if (body?.action === "collection.pilot") {
+      if (typeof body.target_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.target_id)) {
+        throw new Error("invalid_collection_target");
+      }
+      const result = await runCollectionPilot(db, body.target_id);
+      return Response.json({ok: true, ...result}, {headers: waouhCorsHeaders});
     }
     if (body?.action==="collection.tick") {
       const report=await runCollectionTick(db);

@@ -1,4 +1,4 @@
-import { normalizeFabricText,redactPublicContacts } from './waouh-signal-fabric.ts';
+import { contactabilityPolicy, normalizeFabricText,redactPublicContacts, type FabricSignal } from './waouh-signal-fabric.ts';
 import { publicBusinessEvidence } from './waouh-public-discovery.ts';
 import { productPhotos } from './waouh-product-presentation.ts';
 import { missionEntity, missionDeadline, type MissionKind } from './waouh-mission-domain.ts';
@@ -27,6 +27,16 @@ export function discoveryRecordCurrent(row: Record<string, any>, now=Date.now())
   return missionEntity(offer)!=='announcement'||deadline===null||deadline>=now;
 }
 
+export function discoveryContactPolicy(row: FabricSignal) {
+  const policy = contactabilityPolicy(row.contactability_level);
+  if (!row.fabric_id?.startsWith("external:")) return policy;
+  return {
+    ...policy,
+    can_auto_contact: row.room_contact_allowed === true,
+    ...(row.room_contact_allowed === true ? { label: "Mise en relation autorisée" } : {}),
+  };
+}
+
 /** One candidate loader for interactive search, the catalogue and background follow-up. */
 export async function loadDiscoveryRecords(
   db: { from: (table: string) => any;rpc?: (name:string,args:Record<string,unknown>)=>PromiseLike<{data:any;error:any}> },
@@ -48,6 +58,17 @@ export async function loadDiscoveryRecords(
       ['BUY','RFQ'].includes(r.intent) && (r.evidence?.discovered_via !== 'serpapi' ||
         publicBuyerIntent(r.subject,r.raw_text) !== null)
     ));
+  if (!input.publicSources) {
+    const external = records.filter(row => /^external:[0-9a-f-]{36}$/i.test(row.fabric_id));
+    if (external.length) {
+      const {data: allowed, error: consentError} = await db.rpc("waouh_discovery_contactable_rooms", {
+        p_signals: external.map(row => row.fabric_id.slice(9)),
+      });
+      if (consentError) console.warn("[discovery-records] room contact check unavailable", consentError.code);
+      const canContact = new Set((!consentError && Array.isArray(allowed) ? allowed : []).map(row => row.signal_id));
+      for (const row of external) row.room_contact_allowed = canContact.has(row.fabric_id.slice(9));
+    }
+  }
   return {records,coverage:{inspected:records.length,total:data.total,offset:data.offset,next_offset:data.next_offset,
     indexed:true,exhaustive:data.total<=data.limit}};
 }

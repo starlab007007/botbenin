@@ -1,6 +1,7 @@
 // One explicitly authorized sender for NEXUS and Avatar external exchanges.
 export const CENTRAL_WAHA_SESSION = "WaouhApp";
-export const CENTRAL_WHATSAPP_PHONE = "22965653468";
+export { CENTRAL_WHATSAPP_PHONE } from "./waouh-whatsapp-copy.ts";
+import { CENTRAL_WHATSAPP_PHONE } from "./waouh-whatsapp-copy.ts";
 export const CENTRAL_WAHA_EVENTS = [
   "message",
   "message.any",

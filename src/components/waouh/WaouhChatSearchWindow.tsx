@@ -207,6 +207,8 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
             <WaouhSellerBrief results={orderedResults} reference={search.priceReference} city={search.city} query={search.goal}
               articleId={search.articleId ?? undefined} onWatch={search.articleId ? onWatch : undefined} watchBusy={watchBusy} />
           )}
+          {revealed && selling && !failed && <a href="/reseau-waouh" target="_blank" rel="noreferrer"
+            className="mx-4 mb-4 inline-flex text-sm font-medium text-blue-700">Inviter un acheteur sur WAOUH</a>}
           {revealed && search && marketBrief && orderedResults.length > 0 && (
             <WaouhChatMarketBrief brief={marketBrief} onWatch={onWatch} watchBusy={watchBusy} key={search.id} results={orderedResults}
               city={search.city} budget={search.budget ?? null} kind={search.kind} query={search.goal}

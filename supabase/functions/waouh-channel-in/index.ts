@@ -1,3 +1,4 @@
+import { recordWhatsAppPreference, whatsappPreference } from "../_shared/waouh-whatsapp-preferences.ts";
 import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import { guardedWahaFetch } from "../_shared/waouh-waha-egress.ts";
 import { CENTRAL_WAHA_SESSION, isWahaInbound, isCentralWhatsAppPhone, whatsAppPhoneCandidates, wahaMessageId, centralWhatsAppHealth } from "../_shared/waouh-central-whatsapp.ts";
@@ -37,10 +38,9 @@ import { negotiationActionsV3 } from "../_shared/waouh-commands.ts";
 import { renderCatalog, unavailableKey } from "../_shared/waouh-message-catalog.ts";
 import {freeDiscoveryPlan,freeDiscoveryResultFits,marketReference} from "../_shared/waouh-free-discovery.ts";
 import {selectBuyerLeads} from "../_shared/waouh-track-sources.ts";
-import {loadDiscoveryRecords} from "../_shared/waouh-discovery-records.ts";
+import {discoveryContactPolicy, loadDiscoveryRecords} from "../_shared/waouh-discovery-records.ts";
 import { matchVerdict } from "../_shared/waouh-need-domain.ts";
 import {
-  contactabilityPolicy,
   scoreFabricSignal,
   type FabricSignal,
 } from "../_shared/waouh-signal-fabric.ts";
@@ -535,7 +535,7 @@ async function enrichChatWithSignalFabric(
           scores,
           quality,
           adjusted: qualityAdjustedScore(scores.total_score, quality),
-          contact_policy: contactabilityPolicy(signal.contactability_level),
+          contact_policy: discoveryContactPolicy(signal),
         };
       });
     // Une annonce n'est proposée que si elle répond vraiment au besoin : même domaine
@@ -1154,6 +1154,18 @@ Deno.serve(async (req) => {
         return new Response(JSON.stringify({ ok: true, handled: "whatsapp_avatar_exchange", reply, user_id: user.id, conversation_id: convId }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" } });
       };
+      const preference = whatsappPreference(text);
+      if (preference) {
+        if (!phone || !/^\+?[1-9]\d{7,14}$/.test(phone)) {
+          return await respond("Votre numéro WhatsApp n’a pas pu être confirmé. Réessayez depuis le lien WAOUH.");
+        }
+        const state = await recordWhatsAppPreference(sb, phone, wahaMessageId(raw.payload) || inboundMessageId || "", preference);
+        if (preference === "opt_in") {
+          return await respond(state === "opt_in"
+            ? "Votre accord est enregistré. WAOUH pourra vous écrire pour des mises en relation. Vous pouvez répondre STOP à tout moment."
+            : "Votre demande d’arrêt reste active.");
+        }
+      }
       const reference = text.match(/\bWA-([a-f0-9]{8})\b/i)?.[1]?.toLowerCase();
       if (user.auth_user_id && (/^(mes missions|mes recherches|suivi|avatar)$/i.test(text.trim()) || reference)) {
         const { data: journeys, error } = await sb.from("waouh_opportunity_journeys").select("*")
@@ -1179,6 +1191,7 @@ Deno.serve(async (req) => {
       });
       const result = await external.json().catch(() => null);
       if (!external.ok) throw new Error("external_whatsapp_relay_failed");
+      if (preference === "revoked") return await respond("Vous ne recevrez plus de mises en relation WAOUH par WhatsApp.");
       if (result?.handled) return await respond(result.reply || "Votre demande a été enregistrée. Envoyez SUIVI avec la référence de votre mission.");
     }
 
