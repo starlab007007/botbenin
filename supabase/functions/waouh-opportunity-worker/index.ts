@@ -1232,7 +1232,7 @@ async function advanceCascadeRooms(sb: SupabaseClient, limit = 30) {
       };
       if (!sourceRef) { await dropCandidate(); continue; }
       // Bot ne retient que des offres dont le propriétaire peut être joint.
-      if (!await sourceReachable(sb, sourceRef, true)) { await dropCandidate(); continue; }
+      if (!await sourceReachable(sb, sourceRef)) { await dropCandidate(); continue; }
 
       const { data: signal } = await sb.from("waouh_signal_fabric").select("*").eq("fabric_id", nextFabricId).maybeSingle();
       if (sale && !["BUY", "RFQ"].includes(String(signal?.intent))) { await dropCandidate(); continue; }

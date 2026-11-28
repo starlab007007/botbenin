@@ -725,17 +725,21 @@ Deno.serve(async (req) => {
         }
         // Premier message : démarcher exige un accord explicite ; répondre à l'offre publiée par ce
         // contact est permis pour un professionnel public ou un contact qui a déjà écrit.
-        const purpose = purposeFromPayload(it.payload?.purpose);
         const contactId = typeof it.payload?.contact_id === "string" ? it.payload.contact_id : null;
         const { data: contactConsent, error: consentError } = contactId
           ? await sb.from("waouh_entity_contacts").select("consent_state").eq("id", contactId).maybeSingle()
           : { data: null, error: null };
-        let consentOk = !consentError && consentAllows(contactConsent?.consent_state, purpose);
+        let consentOk = !consentError && consentAllows(contactConsent?.consent_state);
         if (!consentError && it.template === "deal_room_guest_outreach" && it.payload?.room_id) {
-          // Salle d'échange : la base retenue à l'ouverture fait foi ; un contact révoqué reste bloqué.
-          const { data: guest } = await sb.from("waouh_room_guests").select("consent_basis,status").eq("room_id", it.payload.room_id).maybeSingle();
-          consentOk = !!guest && guest.status !== "stopped" && contactConsent?.consent_state !== "revoked" &&
-            roomGuestBasisAllowed(guest.consent_basis, purpose);
+          const { data: guest, error: guestError } = await sb.from("waouh_room_guests")
+            .select("consent_basis,status,contact_id").eq("room_id", it.payload.room_id).maybeSingle();
+          const guestContactId = guest?.contact_id ?? null;
+          const live = guestContactId && guestContactId !== contactId
+            ? await sb.from("waouh_entity_contacts").select("consent_state").eq("id", guestContactId).maybeSingle()
+            : { data: contactConsent, error: consentError };
+          consentOk = !guestError && !!guest && guest.status !== "stopped" &&
+            (!contactId || contactId === guestContactId) && !live.error &&
+            roomGuestBasisAllowed(guest.consent_basis, !!guestContactId, live.data?.consent_state);
         }
         if (!consentOk) {
           await sb.from("waouh_outbound_queue").update({
@@ -868,9 +872,17 @@ Deno.serve(async (req) => {
             .eq("agreement_version", it.payload.agreement_version).in("status", ["assigned", "picked_up"]).maybeSingle();
           authorized = !!delivery;
         } else {
-          const { data: guest } = await sb.from("waouh_room_guests")
-            .select("status").eq("room_id", it.payload.room_id).maybeSingle();
-          authorized = !!guest && guest.status !== "stopped";
+          const { data: guest, error } = await sb.from("waouh_room_guests")
+            .select("status,contact_id,last_inbound_at,consent_basis").eq("room_id", it.payload.room_id).maybeSingle();
+          const contactId = guest?.contact_id ?? null;
+          const live = contactId
+            ? await sb.from("waouh_entity_contacts").select("consent_state").eq("id", contactId).maybeSingle()
+            : { data: null, error: null };
+          authorized = !error && !!guest && guest.status !== "stopped" && !live.error &&
+            (!contactId || !!live.data) && live.data?.consent_state !== "revoked" &&
+            (!it.payload?.contact_id || it.payload.contact_id === contactId) &&
+            (roomGuestBasisAllowed(guest.consent_basis, !!contactId, live.data?.consent_state) ||
+              (it.payload?.first_contact !== true && !!guest.last_inbound_at));
         }
         if (!authorized) {
           await sb.from("waouh_outbound_queue").update({ status: "failed", last_error: "contact_permission_unavailable", next_attempt_at: null }).eq("id", it.id).eq("status", "sending");

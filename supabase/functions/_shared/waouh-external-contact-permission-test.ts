@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { consentAllows, contactPurposeFor, permitsExternalWhatsApp, purposeFromPayload, roomGuestBasisAllowed } from "./waouh-external-contact-permission.ts";
+import { consentAllows, contactPurposeFor, permitsExternalWhatsApp, permitsRoomWhatsApp, purposeFromPayload, roomGuestBasisAllowed } from "./waouh-external-contact-permission.ts";
 
 Deno.test("prospection stays strict: explicit consent and verified reachability only", () => {
   const ok = { channel: "whatsapp", consent_state: "opt_in", contactability_level: "C3" };
@@ -8,14 +8,14 @@ Deno.test("prospection stays strict: explicit consent and verified reachability 
   assert.equal(permitsExternalWhatsApp({ ...ok, contactability_level: "C1" }), false);
 });
 
-Deno.test("answering a published offer: consented contacts and public businesses, never unknown or revoked", () => {
-  const pro = { channel: "whatsapp", consent_state: "public_business", contactability_level: "C1" };
-  assert.equal(permitsExternalWhatsApp(pro, "offer_request"), true);
-  assert.equal(permitsExternalWhatsApp({ ...pro, consent_state: "initiated" }, "offer_request"), true);
-  assert.equal(permitsExternalWhatsApp({ ...pro, consent_state: "unknown" }, "offer_request"), false);
-  assert.equal(permitsExternalWhatsApp({ ...pro, consent_state: "revoked" }, "offer_request"), false);
-  assert.equal(permitsExternalWhatsApp({ ...pro, channel: "phone" }, "offer_request"), false);
-  assert.equal(permitsExternalWhatsApp({ ...pro, contactability_level: "C0" }, "offer_request"), false);
+Deno.test("a public listing stays discoverable but cannot authorize a first WAOUH WhatsApp message", () => {
+  const contact = { channel: "whatsapp", consent_state: "public_business", contactability_level: "C1" };
+  for (const consent_state of ["public_business", "initiated", "unknown", "revoked"]) {
+    assert.equal(permitsExternalWhatsApp({ ...contact, consent_state }, "offer_request"), false, consent_state);
+  }
+  assert.equal(permitsExternalWhatsApp({ ...contact, consent_state: "opt_in" }, "offer_request"), true);
+  assert.equal(permitsExternalWhatsApp({ ...contact, consent_state: "opt_in", channel: "phone" }, "offer_request"), false);
+  assert.equal(permitsExternalWhatsApp({ ...contact, consent_state: "opt_in", contactability_level: "C0" }, "offer_request"), false);
 });
 
 Deno.test("purpose comes from the mandate and is strict when absent", () => {
@@ -27,10 +27,19 @@ Deno.test("purpose comes from the mandate and is strict when absent", () => {
   assert.equal(consentAllows("public_business"), false);
 });
 
-Deno.test("room first contact: a number merely published by a private seller is not consent", () => {
-  for (const basis of ["partner", "listing_owner", "public_business", "initiated"]) assert.equal(roomGuestBasisAllowed(basis, "offer_request"), true, basis);
-  assert.equal(roomGuestBasisAllowed("listing_contact", "offer_request"), false);
-  assert.equal(roomGuestBasisAllowed(null, "offer_request"), false);
-  assert.equal(roomGuestBasisAllowed("public_business", "prospection"), false);
-  assert.equal(roomGuestBasisAllowed("partner", "prospection"), true);
+Deno.test("an opted-in external buyer passes the same live consent check as an opted-in seller", () => {
+  const contact = { channel: "whatsapp", consent_state: "opt_in" };
+  assert.equal(permitsRoomWhatsApp(contact), true);
+  assert.equal(permitsRoomWhatsApp({ ...contact, channel: "phone" }), false);
+  assert.equal(permitsRoomWhatsApp({ ...contact, channel: "phone", is_whatsapp_reachable: true }), true);
+  assert.equal(permitsRoomWhatsApp({ ...contact, consent_state: "public_business" }), false);
+  assert.equal(roomGuestBasisAllowed("initiated", true, "opt_in"), true);
+  assert.equal(roomGuestBasisAllowed("partner", true, "partner_contract"), true);
+  for (const state of ["unknown", "revoked", "public_business", "initiated", null]) {
+    assert.equal(roomGuestBasisAllowed("partner", true, state), false, String(state));
+  }
+  assert.equal(roomGuestBasisAllowed("partner", false), true);
+  for (const basis of ["listing_owner", "listing_contact", "public_business", "shared_link", "initiated", null]) {
+    assert.equal(roomGuestBasisAllowed(basis, false), false, String(basis));
+  }
 });
