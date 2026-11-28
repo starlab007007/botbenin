@@ -16,7 +16,7 @@ class LiveRoomJourney extends StatelessWidget {
   final VoidCallback? onAction;
   final bool busy;
 
-  Widget _line(IconData icon, String label, String value, {bool current = false}) {
+  Widget _line(BuildContext context, IconData icon, String label, String value, {bool current = false}) {
     const ink = Color(0xFF24487D);
     return Container(
       decoration: current
@@ -28,10 +28,16 @@ class LiveRoomJourney extends StatelessWidget {
           Icon(icon, size: 17, color: current ? ink : const Color(0xFF45746C)),
           const SizedBox(width: 8),
           SizedBox(width: 63, child: Text(label, style: const TextStyle(fontSize: 13))),
-          Expanded(child: Text(value, style: TextStyle(
+          Expanded(child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [...previousChildren, if (currentChild != null) currentChild],
+            ),
+            child: Text(value, key: ValueKey(value), style: TextStyle(
             fontSize: 14, color: current ? ink : const Color(0xFF4D6077),
             fontWeight: current ? FontWeight.w700 : FontWeight.w400,
-          ))),
+          )))),
         ],
       ),
     );
@@ -62,9 +68,9 @@ class LiveRoomJourney extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Semantics(liveRegion: true, child: Column(children: [
-            _line(Icons.check_rounded, 'Fait', (payload?['done'] ?? 'Échange ouvert').toString()),
-            _line(Icons.circle_outlined, status == 'completed' ? 'Terminé' : 'En cours', title.toString(), current: true),
-            if (next != null) _line(Icons.schedule, 'Ensuite', next.toString()),
+            _line(context, Icons.check_rounded, 'Fait', (payload?['done'] ?? 'Échange ouvert').toString()),
+            _line(context, Icons.circle_outlined, status == 'completed' ? 'Terminé' : 'En cours', title.toString(), current: true),
+            if (next != null) _line(context, Icons.schedule, 'Ensuite', next.toString()),
           ])),
           if (label.toString().isNotEmpty) Padding(
             padding: const EdgeInsets.only(top: 6),

@@ -563,7 +563,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     else
      LiveRoomJourney(
       flow:r['flow'] as Map?,guidance:guide,busy:busy,
-      actionLabel:guide?['action_label']?.toString(),
+      actionLabel:((r['flow'] as Map?)?['action_label']??guide?['action_label'])?.toString(),
       onAction:action==null||!roomGuideActions.contains(action)||awaitingReview?null:()=>unawaited(guideAction(action)),
      ),
     if(a!=null) ...[

@@ -21,6 +21,7 @@ describe('room flow projection', () => {
       done: 'Proposition enregistrée',
       current: 'Les conditions sont prêtes',
       actor: 'À vous',
+      action_label: null,
       next: 'Organiser la suite',
     });
   });

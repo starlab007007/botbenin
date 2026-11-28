@@ -29,7 +29,6 @@ class _LiveRoomProposalSheetState extends State<LiveRoomProposalSheet> {
     final terms = agreement?['terms'] as Map? ?? {};
     final title = widget.room['title'];
     _delivery = terms['delivery_mode'] == 'delivery';
-    _more = !_product;
     _fields = {
       for (final entry in <String, Object?>{
         'amount': widget.amount ?? terms['amount'] ?? widget.room['price'],
@@ -44,6 +43,7 @@ class _LiveRoomProposalSheetState extends State<LiveRoomProposalSheet> {
       }.entries)
         entry.key: TextEditingController(text: entry.value?.toString()),
     };
+    _more = _value('expected_result').length < 3 || (_product && _value('scope').length < 3);
   }
 
   @override
@@ -121,6 +121,10 @@ class _LiveRoomProposalSheetState extends State<LiveRoomProposalSheet> {
           _field('delivery_address', 'Adresse de livraison', min: 5),
           _field('delivery_fee', 'Frais de livraison · F CFA', min: 0, numeric: true, optional: true),
         ],
+        if (!_product) ...[
+          _field('scope', 'Périmètre', min: 3),
+          _field('deadline', 'Délai', min: 3),
+        ],
         if (showTotal) Text('Prix + frais saisis · ${NumberFormat.decimalPattern('fr').format(amount + fee)} F CFA'),
         TextButton(
           onPressed: () => setState(() => _more = !_more),
@@ -128,8 +132,10 @@ class _LiveRoomProposalSheetState extends State<LiveRoomProposalSheet> {
         ),
         if (_more) ...[
           _field('quantity', 'Quantité', numeric: true),
-          _field('scope', 'Périmètre', min: 3),
-          _field('deadline', 'Délai', min: 3),
+          if (_product) ...[
+            _field('scope', 'Périmètre', min: 3),
+            _field('deadline', 'Délai', min: 3),
+          ],
           _field('payment', 'Paiement convenu', min: 2),
           _field('expected_result', 'Résultat attendu', min: 3),
           _field('exclusions', 'Exclusions'),

@@ -33,6 +33,12 @@ const upcoming: Record<string, string> = {
   followup: 'Attendre la réponse',
 };
 
+const shortAction: Record<string, string> = {
+  propose: 'Préparer une proposition',
+  message: 'Écrire',
+  invite: 'Préparer l’invitation',
+};
+
 const shortTitle: Record<string, string> = {
   propose: 'Une proposition à préparer',
   review: 'Les conditions sont prêtes',
@@ -53,11 +59,13 @@ export function roomFlow(room: {
   const last = [...(room.events ?? [])].reverse().find(event => activity[event.event_type]);
   const currentIndex = steps.findIndex(step => step.state === 'current' || step.state === 'blocked');
   const next = steps.slice(currentIndex + 1).find(step => step.state === 'upcoming');
+  const title = shortTitle[guide.action ?? ''] ?? guide.title ?? 'Échange en cours';
   return {
     schema: 'waouh.room_flow.v1',
     done: last ? activity[last.event_type] : 'Échange ouvert',
-    current: shortTitle[guide.action ?? ''] ?? guide.title ?? 'Échange en cours',
-    actor: guide.actor_label ?? '',
+    current: title,
+    actor: guide.actor_label === title ? '' : guide.actor_label ?? '',
+    action_label: shortAction[guide.action ?? ''] ?? null,
     next: guide.status === 'active' && next ? upcoming[next.id] ?? next.label : null,
   };
 }
