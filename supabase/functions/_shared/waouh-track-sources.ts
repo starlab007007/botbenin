@@ -37,6 +37,37 @@ export function needsMore(kind: MissionKind | null | undefined, count: number): 
   return count < trackRule(kind).minResults;
 }
 
+type BuyerLead = { fabric_id?: string | null; source_key?: string | null; source?: string | null };
+
+export function waouhBuyer(lead: BuyerLead): boolean {
+  const source = lead.source_key ?? lead.source ?? "";
+  return (lead.fabric_id ?? "").startsWith("buyer:") || ["waouh_app", "waouh", "flutter", "mobile", "web", "chat"].includes(source);
+}
+
+/** Keep both channels visible when the result limit would otherwise hide one. */
+export function selectBuyerLeads<T extends BuyerLead>(rows: T[], limit: number): T[] {
+  const selection = rows.slice(0, limit);
+  if (selection.length < 2) return selection;
+  const internal = waouhBuyer(selection[0]);
+  if (selection.every(row => waouhBuyer(row) === internal)) {
+    const other = rows.slice(limit).find(row => waouhBuyer(row) !== internal);
+    if (other) selection[selection.length - 1] = other;
+  }
+  return selection;
+}
+
+/** Search keywords are not evidence of a BUY/RFQ. Require intent in the source itself. */
+export function publicBuyerIntent(title: unknown, description: unknown): "BUY" | "RFQ" | null {
+  const subject = typeof title === "string" ? key(title).replace(/-/g, " ") : "";
+  const text = [title, description].filter((value): value is string => typeof value === "string")
+    .join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(?:comment|guide pour|conseils pour)\b/.test(subject)) return null;
+  if (/\b(?:avis d['’ ]appel d['’ ]offres|appel d['’ ]offres|demande de cotation|request for quotation|rfq)\b/.test(text)) return "RFQ";
+  if (/\b(?:a vendre|en vente|notre boutique|nos produits)\b/.test(subject)) return null;
+  return /\b(?:je (?:cherche|recherche|souhaite acheter|veux acheter)|nous (?:cherchons|recherchons|souhaitons acheter)|qui vend|recherche (?:de )?fournisseurs?|looking (?:to buy|for a supplier)|want to buy|buyer wanted to buy)\b/.test(text)
+    ? "BUY" : null;
+}
+
 /** Une opportunité sans échéance future n'est pas proposée ; les autres parcours tolèrent l'absence. */
 export function deadlineAcceptable(kind: MissionKind | null | undefined, deadline: number | null, now = Date.now()): boolean {
   if (deadline != null) return deadline > now;

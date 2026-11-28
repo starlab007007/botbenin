@@ -127,3 +127,10 @@ describe("offre d'un site marchand sans contact", () => {
     expect(offerReachable({ fabric_id: "external:58e486ad-cf6f-4dad-b0b1-d5f39d9fe006", evidence: { has_whatsapp: false }, contact_policy: undefined } as never)).toBe(false);
   });
 });
+
+it("renvoie à la demande publique quand l’acheteur n’est pas contactable par WAOUH", async () => {
+  await act(async () => root.render(<MemoryRouter><WaouhOfferActions mode="sell" kind="sale" articleId="my-listing" requireAuth={() => true}
+    result={Object.assign(offer("external:buyer"), {source_url: "https://example.org/achat"})} alternates={[]} /></MemoryRouter>));
+  expect(host.querySelector('a[href="https://example.org/achat"]')?.textContent).toBe("Voir la demande d’origine");
+  expect(button("Ouvrir l’échange")).toBeUndefined();
+});

@@ -7,7 +7,7 @@ import { withJourneyProducts, withMandateProducts, missionJourneyLimit } from '.
 import {modulePolicyAllowed,modulesForAction} from '../_shared/waouh-module-policy.ts';
 import {MISSION_KINDS,normalizeMissionKind,normalizeMissionContext,missionCriteria,missionMatches,opportunityWatchPlan,opportunityWatchOnly,missionDeadline,type MissionKind} from '../_shared/waouh-mission-domain.ts';
 import {freeDiscoveryPlan,marketReference} from '../_shared/waouh-free-discovery.ts';
-import {deadlineAcceptable,mergeResults,needsMore,trackRule} from '../_shared/waouh-track-sources.ts';
+import {deadlineAcceptable,mergeResults,needsMore,publicBuyerIntent,selectBuyerLeads,trackRule} from '../_shared/waouh-track-sources.ts';
 import {automaticMissionKey,automaticMandateId,ensureAutomaticIntent,avatarAccountPaused,automaticFollowBlock} from "../_shared/waouh-automatic-mission.ts";
 import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { normalizeAvatarAutonomy,avatarAutonomyError,autonomyStartsAt,autonomyWindowOpen } from "../_shared/waouh-avatar-autonomy-settings.ts";
@@ -1096,6 +1096,7 @@ async function refreshSerpApi(
   city?: string | null,
   limit = 10,
   missionKind?: MissionKind,
+  signal?: AbortSignal,
 ) {
   const key = await getRadarApiKey(sb as any, "serpapi", "SERPAPI_KEY");
   if (!key.ok || !key.key) {
@@ -1108,6 +1109,7 @@ async function refreshSerpApi(
     };
   }
 
+  const apiKey = key.key;
   const profiles = publicSearchProfiles(mode, query, city, missionKind);
   const perProfile = Math.max(2, Math.min(6, Math.ceil(limit / profiles.length)));
   const saved: any[] = [];
@@ -1116,7 +1118,8 @@ async function refreshSerpApi(
   let calls = 0;
   let cacheHits = 0;
 
-  for (const profile of profiles) {
+  const remaining = Number(key.quota) > 0 ? Number(key.quota) - Number(key.usage ?? 0) : Infinity;
+  const refreshProfile = async (profile: typeof profiles[number]) => {
     const url = new URL("https://serpapi.com/search.json");
     url.searchParams.set("engine", "google");
     url.searchParams.set("q", profile.q);
@@ -1124,20 +1127,22 @@ async function refreshSerpApi(
     url.searchParams.set("gl", "bj");
     url.searchParams.set("hl", "fr");
     url.searchParams.set("tbs", "qdr:m");
-    url.searchParams.set("api_key", key.key);
+    url.searchParams.set("api_key", apiKey);
 
     // Même recherche déjà faite récemment : les annonces sont déjà en base, inutile de consommer le quota.
     const cacheKey = await sha256Hex(`serpapi|${profile.q}|${perProfile}`);
     const { data: cached } = await sb.from("waouh_search_cache").select("cache_key")
       .eq("cache_key", cacheKey).gt("created_at", new Date(Date.now() - 6 * 3600_000).toISOString()).maybeSingle();
-    if (cached) { surfaces[profile.key] = 0; cacheHits += 1; continue; }
-    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+    if (cached) { surfaces[profile.key] = 0; cacheHits += 1; return; }
+    if (signal?.aborted || calls >= remaining) return;
     calls += 1;
+    const timeout = AbortSignal.timeout(8000);
+    const response = await fetch(url.toString(), { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+      .catch(error => { if (signal) return null; throw error; });
     await incrementRadarUsage(sb as any, key.configId, 1);
-    if (response.ok) await sb.from("waouh_search_cache").upsert({ cache_key: cacheKey, created_at: new Date().toISOString() });
-    if (!response.ok) {
+    if (!response?.ok) {
       surfaces[profile.key] = 0;
-      continue;
+      return;
     }
 
     const data = await response.json();
@@ -1151,7 +1156,10 @@ async function refreshSerpApi(
       try { hostname = new URL(link).hostname.replace(/^www\./, ""); } catch { /* keep web */ }
       const sourceKey = publicSourceKey(link, mode);
       const publicBusiness = sourceKey === "benin_directory";
-      const expectedIntent = missionKind === 'opportunity' ? 'ANNOUNCE' : mode === "find_sellers" ? "SELL" : (sourceKey === "b2b_rfq" ? "RFQ" : "BUY");
+      const expectedIntent = mode === "find_buyers"
+        ? publicBuyerIntent(item.title, item.snippet)
+        : missionKind === "opportunity" ? "ANNOUNCE" : "SELL";
+      if (!expectedIntent) continue;
       const rawText = [item.title, item.snippet].filter(Boolean).join("\n");
 
       const ingested = await ingestCommerceSignal(sb, ownerId, {
@@ -1162,7 +1170,8 @@ async function refreshSerpApi(
         intent: expectedIntent,
         actor_type: missionKind === "opportunity" ? "announcer" : publicBusiness ? "business" : (mode === "find_sellers" ? "seller" : "buyer"),
         product_name: typeof item.title === "string" ? item.title.slice(0,240) : undefined,
-        city: city ?? null,
+        ...(mode !== "find_buyers" && city ? { city } : {}),
+        ...(mode === "find_buyers" ? { expires_at: new Date(Date.now() + 30 * 86400_000).toISOString() } : {}),
         contact_consent_basis: publicBusiness ? "public_business" : "unknown",
         public_business: publicBusiness,
         confidence: publicBusiness ? 0.72 : 0.60,
@@ -1179,7 +1188,16 @@ async function refreshSerpApi(
       insertedForProfile += 1;
     }
     surfaces[profile.key] = insertedForProfile;
+    await sb.from("waouh_search_cache").upsert({ cache_key: cacheKey, created_at: new Date().toISOString() });
+  };
+
+  if (mode === "find_buyers") {
+    // A slow feed should not consume the budget for all of the other buyer sources.
+    await Promise.allSettled(profiles.map(refreshProfile));
+  } else {
+    for (const profile of profiles) await refreshProfile(profile);
   }
+
 
   return {
     configured: true,
@@ -1351,16 +1369,20 @@ async function globalDiscoverySearch(
     }),
     contact_policy: contactabilityPolicy(signal.contactability_level),
   })).filter((row: any) => row.scores.relevance_score >= 18 && row.scores.total_score >= 32)
-    .sort((a: any, b: any) => b.scores.total_score - a.scores.total_score)
-    .slice(0, Math.max(input.limit * 2, input.limit));
+    .sort((a: any, b: any) => b.scores.total_score - a.scores.total_score);
   if (input.publicRead) return preRanked.slice(0, input.limit).map(publicNexusResult);
-  const enriched = await Promise.all(preRanked.map((row: any) => enrichDiscoveryWithOpportunityOS(sb, row)));
-  return diversifyAvatarResults(enriched
+  const candidates = input.mode === "find_buyers"
+    ? selectBuyerLeads(preRanked, input.limit * 2)
+    : preRanked.slice(0, input.limit * 2);
+  const enriched = await Promise.all(candidates.map((row: any) => enrichDiscoveryWithOpportunityOS(sb, row)));
+  const ranked = diversifyAvatarResults(enriched
     .sort((a: any, b: any) =>
       (b.scores.total_score * 0.72 + Number(b.actionability_score ?? 0) * 0.28) -
       (a.scores.total_score * 0.72 + Number(a.actionability_score ?? 0) * 0.28)
     )
-    , input.limit).map(row => ({ ...row, coverage }));
+    , input.mode === "find_buyers" ? input.limit * 2 : input.limit)
+    .map(row => ({ ...row, coverage }));
+  return input.mode === "find_buyers" ? selectBuyerLeads(ranked, input.limit) : ranked;
 }
 
 
@@ -2610,27 +2632,37 @@ Retourne uniquement JSON:
           }
         }
 
+        const sale = mode === "find_buyers";
         const searchArgs={query:semanticQuery,mode,city,budgetMax,limit,publicRead,missionKind:discoveryKind,missionContext};
         // Les ajouts (villes voisines, recherche en direct) et les parcours hors achat doivent partager un vrai mot avec le besoin.
         const fits=(r:any)=>matchVerdict(semanticQuery,{subject:r.subject??r.product_name,raw_text:r.raw_text??r.summary,category:r.category,brand:r.brand,model:r.model,city:r.city},{place:city}).acceptable;
-        const strictKind=discoveryKind!=='purchase'&&discoveryKind!=='sale';
+        const strictKind=discoveryKind!=='purchase';
         const keepLive=(rows:any[],extra=false)=>rows.filter((r:any)=>deadlineAcceptable(discoveryKind,missionDeadline({...r,fabric_id:String(r.fabric_id??'x')}))&&(!(extra||strictKind)||fits(r)));
         let results:any[] = keepLive(await globalDiscoverySearch(sb, searchArgs));
         const fallback:{widened:boolean;live_search:string|null;watching:boolean}={widened:false,live_search:null,watching:false};
         // Jamais de « 0 résultat » sec : élargir aux villes voisines, puis chercher en direct.
         if(needsMore(discoveryKind,results.length)&&city&&trackRule(discoveryKind).widenCity){
           const wider=keepLive(await globalDiscoverySearch(sb,{...searchArgs,city:null}).catch(()=>[]),true);
-          const before=results.length;results=mergeResults(results,wider,{nearby:true}).slice(0,limit);fallback.widened=results.length>before;
+          const before=results.length;
+          const combined=mergeResults(results,wider,{nearby:true});
+          results=sale?selectBuyerLeads(combined,limit):combined.slice(0,limit);
+          fallback.widened=combined.length>before;
         }
-        if(needsMore(discoveryKind,results.length)&&!publicRead&&!(refreshExternal&&paidSources)){
+        if(!publicRead&&!(refreshExternal&&paidSources)&&(sale?refreshExternal:needsMore(discoveryKind,results.length))){
           const rule=trackRule(discoveryKind);
           const live=Promise.allSettled([
             rule.liveSources.includes('places')&&mode==='find_sellers'?refreshGooglePlaces(sb,ownerId,semanticQuery,city,8):Promise.resolve(null),
-            rule.liveSources.includes('web')?refreshSerpApi(sb,ownerId,mode,semanticQuery,city,10,discoveryKind):Promise.resolve(null),
+            rule.liveSources.includes('web')?refreshSerpApi(sb,ownerId,mode,semanticQuery,city,10,discoveryKind,
+              sale?AbortSignal.timeout(8000):undefined):Promise.resolve(null),
           ]);
           const done=await Promise.race([live.then(()=>true),new Promise<boolean>(r=>setTimeout(()=>r(false),9000))]);
           fallback.live_search=done?'done':'pending';
-          if(done){const fresh=keepLive(await globalDiscoverySearch(sb,searchArgs).catch(()=>[]),true);results=mergeResults(results,fresh,{}).slice(0,limit);}
+          if(!done&&sale)EdgeRuntime.waitUntil(live);
+          if(done){
+            const fresh=keepLive(await globalDiscoverySearch(sb,searchArgs).catch(()=>[]),true);
+            const combined=mergeResults(results,fresh,{});
+            results=sale?selectBuyerLeads(combined,limit):combined.slice(0,limit);
+          }
           if(needsMore(discoveryKind,results.length)){await sb.rpc('waouh_collection_schedule',{p_handler:'site'}).then(()=>null,()=>null);fallback.watching=true;}
         }
         // Une recherche sans résultat devient une demande anonyme : les vendeurs WAOUH du domaine la voient.
@@ -2645,7 +2677,7 @@ Retourne uniquement JSON:
         }
         const comparableOffers=mode==='find_buyers'
           ? (await loadDiscoveryRecords(sb,{query:semanticQuery,mode:'find_sellers',publicSources:publicRead?PUBLIC_NEXUS_SOURCES:undefined})).records : [];
-        const priceReference=mode==='find_buyers'?marketReference(semanticQuery,comparableOffers,city):null;
+        const priceReference=mode==='find_buyers'?marketReference(semanticQuery,comparableOffers,city,typeof payload.sale_article_id==="string"?payload.sale_article_id:null):null;
         const sourceMix = results.reduce((acc: Record<string, number>, row: any) => {
           const key = String(row.source_key ?? "unknown");
           acc[key] = (acc[key] ?? 0) + 1;

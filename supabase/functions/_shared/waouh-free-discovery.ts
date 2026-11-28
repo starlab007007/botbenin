@@ -39,9 +39,16 @@ export function freeDiscoveryResultFits(query:string,row:Record<string,any>,opti
   return scores.relevance_score>=18&&withinBudget;
 }
 /** Published asking prices are comparable only with the same model and known scope. */
-export function marketReference(query:string,offers:FabricSignal[],city?:string|null):MarketReference|null {
+export function marketReference(query:string,offers:FabricSignal[],city?:string|null,articleId?:string|null):MarketReference|null {
+  const ownOffer = (offer: FabricSignal) => !!articleId &&
+    (offer.fabric_id === `article:${articleId}` || offer.evidence?.article_id === articleId);
+  const article = offers.find(ownOffer);
+  const condition = foldText(article?.condition);
+  const unit = foldText(article?.evidence?.unit ?? article?.evidence?.price_unit);
   const unique=new Map<string,number>();
   for(const offer of offers) {
+    if (ownOffer(offer) || (condition && foldText(offer.condition) !== condition) ||
+        (unit && foldText(offer.evidence?.unit ?? offer.evidence?.price_unit) !== unit)) continue;
     if(String(offer.intent).toUpperCase()!=="SELL"||offer.evidence?.offer_kind==="service"||
       (offer.currency&&offer.currency!=="XOF"))continue;
     const verdict=matchVerdict(query,offer,{place:city});

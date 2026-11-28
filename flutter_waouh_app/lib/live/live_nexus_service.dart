@@ -1009,6 +1009,7 @@ class LiveNexusService {
     double? budgetMax,
     bool refreshExternal = true,
     String? discoveryKind,
+    String? saleArticleId,
     Map<String, dynamic>? missionContext,
     bool smart = true,
     int limit = 24,
@@ -1016,6 +1017,7 @@ class LiveNexusService {
     final data = await _invoke('nexus.global_discovery', {
       'query': query.trim(),
       if (discoveryKind != null) 'discovery_kind': discoveryKind,
+      if (saleArticleId != null) 'sale_article_id': saleArticleId,
       if (missionContext != null) 'mission_context': missionContext,
       'mode': smartMode
           ? 'auto'
@@ -1038,12 +1040,14 @@ class LiveNexusService {
     double? budgetMax,
     bool refreshExternal = true,
     String? discoveryKind,
+    String? saleArticleId,
     Map<String, dynamic>? missionContext,
     required void Function(NexusDiscoveryResponse) onIndexed,
   }) async {
     final indexed = await search(
       query: query,
       discoveryKind: discoveryKind,
+      saleArticleId: saleArticleId,
       missionContext: missionContext,
       findSellers: findSellers,
       smartMode: smartMode,
@@ -1057,6 +1061,7 @@ class LiveNexusService {
     return search(
       query: query,
       discoveryKind: discoveryKind,
+      saleArticleId: saleArticleId,
       missionContext: missionContext,
       findSellers: findSellers,
       smartMode: smartMode,

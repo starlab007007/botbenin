@@ -121,3 +121,6 @@
 
 .wsl-premium-manual{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:9px 14px;border:1px solid #d8e3f3;border-radius:14px;background:#edf3fc;color:#214784;font-weight:700;text-align:center;white-space:normal}
 .wsl-premium-manual:hover{background:#e4edfa}.wsl-premium-manual:focus-visible{outline:2px solid #315ba7;outline-offset:2px}
+
+.wsl-seller-position{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:7px;font-size:12px;color:var(--wsl-muted)}
+.wsl-seller-position b{color:var(--wsl-ink,#172033);font-variant-numeric:tabular-nums}

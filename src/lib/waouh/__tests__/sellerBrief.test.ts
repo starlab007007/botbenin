@@ -9,7 +9,7 @@ describe('vente : prix face au marché', () => {
     const high = sellerPriceVerdict({ asking_price: 30000, comparable_count: 5, low: 18000, median: 20000, high: 26000 });
     expect(high?.tone).toBe('high');
     expect(high?.label).toContain('au-dessus du marché');
-    expect(high?.advice).toContain('négocier');
+    expect(high).toMatchObject({ suggested: 20000, low: 18000, high: 26000 });
 
     const low = sellerPriceVerdict({ asking_price: 12000, comparable_count: 4, low: 12000, median: 20000, high: 26000 });
     expect(low?.tone).toBe('low');
@@ -41,4 +41,15 @@ describe('vente : acheteurs proposés', () => {
     expect(brief.reachable).toBe(1);
     expect(brief.inZone).toBe(1);
   });
+});
+
+it('distingue les sources externes et réserve la délégation aux acheteurs contactables', () => {
+  const brief = sellerBrief([
+    buyer('buyer:member', 'Je cherche un ventilateur'),
+    buyer('external:request', 'Demande de cotation pour un ventilateur', { intent: 'RFQ', source: 'b2b_rfq' }),
+    buyer('external:listing', 'Ventilateur à vendre', { intent: 'SELL', source: 'serpapi' }),
+  ], { query: 'ventilateur' });
+  expect(brief.internal.map(row => row.id)).toEqual(['buyer:member']);
+  expect(brief.external.map(row => row.id)).toEqual(['external:request']);
+  expect(brief.reachable).toBe(1);
 });

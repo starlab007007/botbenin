@@ -824,7 +824,7 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
+        if (widget.missionKind != 'sale' || liveOfferReachable(o)) SizedBox(
           height: 40,
           child: FilledButton(
             onPressed: widget.actionBusy || o.fabricId.isEmpty ? null : () => widget.onContact(o),
@@ -841,7 +841,7 @@ class _LiveAutomaticOffersState extends State<LiveAutomaticOffers> {
         ),
         if (!liveOfferReachable(o) && _hasSource(o))
           TextButton.icon(onPressed: () => _openSource(o), icon: const Icon(Icons.open_in_new, size: 15),
-            label: const Text('Voir l’annonce d’origine')),
+            label: Text(widget.missionKind == 'sale' ? 'Voir la demande d’origine' : 'Voir l’annonce d’origine')),
         const SizedBox(height: 6),
         Row(
           children: [

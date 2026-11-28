@@ -1,3 +1,4 @@
+import 'live_seller_brief.dart';
 import 'live_deal_room.dart';
 import 'live_legacy_interest.dart';
 import 'live_smart_sale.dart';
@@ -297,6 +298,7 @@ class _LiveNexusScreenState extends State<LiveNexusScreen> {
       final value = await service.searchProgressive(
         query: text,
         discoveryKind: _lastKind,
+        saleArticleId: _activeKind == 'sale' ? _articleId : null,
         missionContext: _lastContext,
         findSellers: findSellers,
         smartMode: smartMode,
@@ -1174,15 +1176,23 @@ class _LiveNexusScreenState extends State<LiveNexusScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
       children: [
-        if (_lastKind == 'sale' && reference != null &&
-            reference['minimum'] is num && reference['maximum'] is num &&
-            reference['median'] is num)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Vendeurs comparables · ${(reference['minimum'] as num).round()} à ${(reference['maximum'] as num).round()} F CFA · médiane ${(reference['median'] as num).round()} F CFA (${reference['sample_size']} annonces). Prix demandés, hors frais et négociation.',
-              style: const TextStyle(fontSize: 12, color: avatarPremiumMuted),
-            ),
+        if (_started && _activeKind == 'sale' && (!busy || _peekResults))
+          LiveSellerBriefCard(
+            published: _ownedArticle != null,
+            brief: liveSellerBrief([
+              for (final item in results) {
+                'fabric_id': item.fabricId,
+                'source_key': item.sourceKey,
+                'intent': item.intent,
+                'contact_policy': {'can_auto_contact': item.contactPolicy.canAutoContact},
+              },
+            ], reference: {
+              'asking_price': _ownedArticle?['price'] ?? _ownedArticle?['price_min'],
+              'comparable_count': reference?['sample_size'],
+              'low': reference?['minimum'],
+              'median': reference?['median'],
+              'high': reference?['maximum'],
+            }),
           ),
         if (!_started) ...[
           _searchEditor(),

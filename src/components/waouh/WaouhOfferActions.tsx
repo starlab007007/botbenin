@@ -36,7 +36,11 @@ export function offerDealRoomPath(result: Pick<NexusDiscoveryResult, "fabric_id"
  * et autorisé. Seules ces offres peuvent être confiées à Bot ; les autres renvoient
  * vers l'annonce d'origine.
  */
-export function offerReachable(result: Pick<NexusDiscoveryResult, "fabric_id" | "evidence" | "contact_policy">): boolean {
+export function offerReachable(result: {
+  fabric_id?: string | null;
+  evidence?: Record<string, unknown> | null;
+  contact_policy?: { can_auto_contact?: boolean } | null;
+}): boolean {
   const id = result.fabric_id || "";
   if (id.startsWith("article:") || id.startsWith("buyer:")) return true;
   const evidence = (result.evidence || {}) as Record<string, unknown>;
@@ -82,7 +86,9 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
   const reachable = offerReachable(result);
   const externalApplication = kind === "opportunity" &&
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
-  const canOpen = !!result.fabric_id && (mode !== "sell" || !!shared.articleId);
+  const externalBuyerSource = mode === "sell" && !reachable &&
+    /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
+  const canOpen = !!result.fabric_id && (mode !== "sell" || (!!shared.articleId && reachable));
   const primary = canOpen && !externalApplication ? (
     <button type="button" className={primaryOnly ? "wsl-premium-manual" : "wgd-offer-primary"} onClick={() => {
       const path = offerDealRoomPath(result, mode === "sell" ? "sale" : kind, shared.articleId);
@@ -90,19 +96,25 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
     }}>
       <HeartHandshake size={16} aria-hidden="true" />{reachable ? (primaryLabel ?? offerPrimaryLabel(mode === "sell" ? "sale" : kind)) : "Ouvrir l’échange"}
     </button>
-  ) : saleAction ?? null;
+  ) : (reachable ? saleAction ?? null : null);
   const applyOnSource = externalApplication ? (
     <a href={externalApplication} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost">
       <ExternalLink size={15} aria-hidden="true" />Déposer sur le site de l’annonce
     </a>
   ) : null;
-  if (primaryOnly) return <>{primary}{applyOnSource}</>;
+  const viewBuyerSource = externalBuyerSource ? (
+    <a href={externalBuyerSource} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost">
+      <ExternalLink size={15} aria-hidden="true" />Voir la demande d’origine
+    </a>
+  ) : null;
+  if (primaryOnly) return <>{primary}{applyOnSource}{viewBuyerSource}</>;
   return (
     <div className="wgd-offer-actions">
       {primary}
-      <WaouhDirectContact result={result} requireAuth={requireAuth} />
+      {(mode !== "sell" || reachable) && <WaouhDirectContact result={result} requireAuth={requireAuth} />}
       {applyOnSource}
-      {!externalApplication && !reachable && result.source_url && <a href={result.source_url} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost"><ExternalLink size={15} aria-hidden="true" />Voir l’annonce d’origine</a>}
+      {viewBuyerSource}
+      {!externalApplication && !externalBuyerSource && !reachable && result.source_url && <a href={result.source_url} target="_blank" rel="noopener noreferrer" className="wgd-offer-ghost"><ExternalLink size={15} aria-hidden="true" />Voir l’annonce d’origine</a>}
       <div className="wgd-offer-secondary">
         <span className="wgd-offer-unreachable">{reachable ? (offerChannels(result).includes("waouh") || result.fabric_id.startsWith("buyer:") ? "Échange WAOUH disponible" : "Contact autorisé via WAOUH") : "Contact via WAOUH à confirmer"}</span>
         {reachable && canOpen && <WaouhDelegateButton result={result} mode={mode} articleId={shared.articleId} discoveryKind={kind} missionContext={shared.missionContext}
@@ -110,7 +122,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
           alternates={alternates.filter(a => a.fabric_id !== result.fabric_id && offerReachable(a) && (a.intent ?? null) === (result.intent ?? null)).slice(0, 3).map(a => ({ fabric_id: a.fabric_id, city: a.city }))} />}
         {onDetails && <button type="button" className="wgd-offer-ghost" onClick={onDetails}><Eye size={15} aria-hidden="true" />Détails</button>}
       </div>
-      {!onDetails && contactAction && <details className="wgd-disclosure"><summary>Autres moyens de contact</summary><div className="pb-3">{contactAction}</div></details>}
+      {!onDetails && contactAction && (mode !== "sell" || reachable) && <details className="wgd-disclosure"><summary>Autres moyens de contact</summary><div className="pb-3">{contactAction}</div></details>}
     </div>
   );
 }
@@ -125,13 +137,14 @@ export function WaouhBotBanner({ top, followAction, tracking, ...shared }: Share
   const reachable = top.filter(offerReachable);
   const best = reachable[0];
   if (!top.length) return null;
+  const selling = shared.mode === "sell";
   if (!best) return (
     <section className="wgd-bot-banner" aria-label="Confier la recherche à Bot">
       <div className="wgd-bot-banner-main">
         <BotLiveAvatar size={40} />
         <div className="wgd-bot-banner-copy">
-          <strong>Aucun vendeur joignable pour l’instant</strong>
-          <p>Consultez les annonces d’origine ou laissez Bot surveiller les nouvelles offres.</p>
+          <strong>{selling ? "Aucun acheteur joignable pour l’instant" : "Aucun vendeur joignable pour l’instant"}</strong>
+          <p>{selling ? "Consultez les demandes d’origine ou activez la veille acheteurs." : "Consultez les annonces d’origine ou laissez Bot surveiller les nouvelles offres."}</p>
         </div>
       </div>
       {(followAction || tracking) && <div className="wgd-bot-banner-follow"><Bot size={14} aria-hidden="true" />{followAction}{tracking && <span role="status">{tracking}</span>}</div>}
@@ -144,7 +157,7 @@ export function WaouhBotBanner({ top, followAction, tracking, ...shared }: Share
         <BotLiveAvatar size={40} />
         <div className="wgd-bot-banner-copy">
           <strong>{count > 1 ? `${count} offres · Bot recommande la n°1` : "Bot recommande cette offre"}</strong>
-          <p>{count > 1 ? "Bot suit les échéances du mandat et passe à la piste suivante si nécessaire." : "Il négocie dans votre plafond. Vous confirmez l’accord final."}</p>
+          <p>{count > 1 ? "Bot suit les échéances du mandat et passe à la piste suivante si nécessaire." : selling ? "Il négocie au-dessus de votre plancher. Vous validez la vente." : "Il négocie dans votre plafond. Vous confirmez l’accord final."}</p>
           {shared.budgetMax ? <small>Plafond · {new Intl.NumberFormat("fr-FR").format(shared.budgetMax)} F</small> : null}
         </div>
         <div className="wgd-bot-banner-cta">

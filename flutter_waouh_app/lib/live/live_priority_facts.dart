@@ -9,9 +9,19 @@ Map<String,String> livePriorityFacts(Map<String,dynamic> row,String journey,{Str
  switch(journey){
  case 'sale': facts={'Budget acheteur':money(['price','price_max','price_min']),'Quantité':read(['quantity','requested_quantity']),'Prix plancher':money(['price_floor']),'Localisation':read(['city'])};break;
  case 'opportunity': facts={'Organisme':read(['organization','organizer','provider_name']),'Échéance':read(['deadline','closing_date','expires_at']),'Éligibilité':read(['conditions','eligibility','eligibility_conditions']),'Dossier':read(['required_documents','application_documents','application_requirements'])};break;
- case 'service': facts={'Périmètre':read(['scope','deliverables','service_scope']),'Tarif':money(['price','price_min','price_max']),'Qualifications':read(['qualifications','certifications','experience']),'Garantie':read(['warranty','guarantee'])};break;
+ case 'service': facts={'Périmètre':read(['scope','deliverables','service_scope']),'Créneau':availability(),'Frais de visite':money(['visit_total','visit_cost','diagnostic_fee']),'Devis':money(['total_cost','total_price','price','price_min','price_max']),'Garantie':read(['warranty','guarantee'])};break;
  case 'project': facts={'Créneau':availability(),'Délai (jours)':read(['delivery_days','duration_days','delai_jours']),'Livrables':read(['deliverables','scope']),'Lieu':read(['city']),'Coût total':money(['total_cost','total_price'])};break;
- default: facts=guided=='trouver'||guided=='demander'?{'Correspondance':read(['match_verdict','match']),'Localisation':read(['city']),'Source':source(),'Disponibilité':availability()}:{'État':read(['condition']),'Stock':availability(),'Livraison':read(['delivery_mode','delivery','delivery_options']),'Vendeur':read(['seller_name','seller_label','provider_name'])};
+ default: facts=guided=='demander'?{'Réponse':read(['response','summary','description','title','subject']),'Conditions':read(['conditions','requirements','scope']),'Source':source()}:guided=='trouver'?{'Correspondance':read(['match_verdict','match']),'Localisation':read(['city']),'Source':source(),'Disponibilité':availability()}:{'État':read(['condition']),'Stock':availability(),'Livraison':read(['delivery_mode','delivery','delivery_options']),'Vendeur':read(['seller_name','seller_label','provider_name'])};
  }
  return facts.map((k,v)=>MapEntry(k,v.isEmpty?'À confirmer':v));
 }
+
+({String heading, String empty, String others}) liveSearchJourneyCopy(String? kind) => switch (kind) {
+  'vendre' => (heading: 'Pistes d’acheteurs', empty: 'Aucun acheteur correspondant pour le moment', others: 'Acheteurs'),
+  'trouver' => (heading: 'Pistes trouvées', empty: 'Aucune piste assez proche', others: 'Autres pistes'),
+  'demander' => (heading: 'Réponses à votre demande', empty: 'Aucune réponse pertinente pour le moment', others: 'Réponses à la demande'),
+  'service' => (heading: 'Services repérés', empty: 'Aucun service correspondant', others: 'Services'),
+  'prestation' => (heading: 'Prestataires repérés', empty: 'Aucun prestataire correspondant', others: 'Prestataires'),
+  'opportunite' => (heading: 'Opportunités repérées', empty: 'Aucune opportunité ouverte et pertinente', others: 'Opportunités'),
+  _ => (heading: 'Offres trouvées', empty: 'Aucune offre assez proche', others: 'Autres offres'),
+};

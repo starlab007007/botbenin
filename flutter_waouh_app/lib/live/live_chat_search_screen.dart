@@ -129,8 +129,9 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
   bool _delegating = false;
   String? _delegatedRoom;
 
-  bool get _sell => RegExp(r'(vends?|vendre|acheteurs?|clients?|prospects?)', caseSensitive: false)
-      .hasMatch(widget.goal);
+  bool get _sell => widget.kind == 'vendre' || (widget.kind == null &&
+      (_reply?.meta['price_reference'] is Map ||
+          RegExp(r'^je vends\b|\b(?:trouver|chercher) des acheteurs\b', caseSensitive: false).hasMatch(widget.goal)));
 
   @override
   void initState() {
@@ -195,7 +196,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       if (rows.isEmpty && m.text.trim().isEmpty) continue;
       _reply = m;
       _timeout?.cancel();
-      _enqueue(_outcome(m, rows));
+      _enqueue(_outcome(rows));
       break;
     }
   }
@@ -206,23 +207,22 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     return a.isNotEmpty && b.isNotEmpty && (a.contains(b) || b.contains(a));
   }
 
-  List<ReasonStep> _outcome(LiveMessage m, List<Map<String, dynamic>> rows) {
+  List<ReasonStep> _outcome(List<Map<String, dynamic>> rows) {
     final ctx = ReasonContext(query: widget.goal, city: _goalFacts.city);
+    final copy = liveSearchJourneyCopy(_sell ? 'vendre' : widget.kind);
     if (rows.isEmpty) {
       _summary = const ReasonSummary(
         found: 0,
         inZone: 0,
         contactable: 0,
         bestPrice: null,
-        nextSteps: ['Précisez votre besoin : je relance la recherche.'],
+        nextSteps: [],
       );
       return [
         ReasonStep(
           id: 'none',
           tone: ReasonTone.warn,
-          text: liveVisibleText(m.text).trim().isEmpty
-              ? 'Aucune annonce assez proche pour le moment.'
-              : liveVisibleText(m.text).trim(),
+          text: copy.empty,
         ),
       ];
     }
@@ -235,18 +235,16 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       found: rows.length,
       inZone: inZone,
       contactable: contactable,
-      bestPrice: prices.isEmpty ? null : prices.reduce((a, b) => a < b ? a : b),
-      nextSteps: [
-        'Confiez une offre à Bot : il contacte et prépare la négociation.',
-        rows.length < 4 ? 'Peu de résultats : activez une veille.' : 'Vous validez toujours l’accord final.',
-      ],
+      bestPrice: prices.isEmpty || _sell || (widget.kind != null && widget.kind != 'acheter')
+          ? null : prices.reduce((a, b) => a < b ? a : b),
+      nextSteps: const [],
     );
     _summary = summary;
     return [
       ReasonStep(
         id: 'found',
         tone: ReasonTone.found,
-        text: '${rows.length} ${rows.length > 1 ? 'annonces trouvées' : 'annonce trouvée'}${inZone > 0 ? ' · $inZone dans votre zone' : ''}.',
+        text: '${copy.heading} · ${rows.length}${inZone > 0 ? ' · $inZone dans votre zone' : ''}.',
       ),
       if (withPhone.isNotEmpty)
         ReasonStep(
@@ -311,7 +309,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
 
   Future<void> _openManually(Map<String, dynamic> row) async {
     final fabric = _roomFabric(row);
-    if (fabric == null || _delegating || _isOwn(row)) return;
+    if (fabric == null || _delegating || _isOwn(row) || (_sell && !_contactAllowed(row))) return;
     setState(() => _delegating = true);
     try {
       final sale = await _saleArticle();
@@ -337,7 +335,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
   }
 
   Future<void> _delegateBuyers(List<Map<String, dynamic>> buyers) async {
-    final rows = buyers.where((row) => _roomFabric(row) != null && _contactAllowed(row)).take(4).toList();
+    final rows = buyers.where((row) => _roomFabric(row) != null && !_isOwn(row) && _contactAllowed(row)).take(4).toList();
     if (rows.isEmpty) return;
     await _delegateFabric(
       _roomFabric(rows.first)!,
@@ -510,7 +508,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       final rules = <String, dynamic>{
         ...botRoomDefaultRules,
         'duration_hours': mandate.hours,
-        'strategy': isOpportunity ? 'opportunity' : _sell ? 'sell' : widget.kind == 'service' ? 'service' : widget.kind == 'prestation' ? 'job' : widget.kind == 'trouver' ? 'find' : 'buy',
+        'strategy': isOpportunity ? 'opportunity' : _sell ? 'sell' : widget.kind == 'service' ? 'service' : widget.kind == 'prestation' ? 'job' : const ['trouver', 'demander'].contains(widget.kind) ? 'find' : 'buy',
         'budget_max': _sell || isOpportunity ? null : limit,
         if (application != null) 'application': <String, dynamic>{'summary': application},
         if (_sell) 'price_floor': limit,
@@ -565,16 +563,19 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
             reference: priceReference is Map ? <String, dynamic>{for (final e in priceReference.entries) '${e.key}': e.value} : null,
             city: _goalFacts.city,
             query: widget.goal,
+            contactAllowed: (row) => !_isOwn(row) && _contactAllowed(row),
           )
         : null;
-    final kindLabel = liveGuidedKindLabels[widget.kind ?? ''];
+    final kind = _sell ? 'vendre' : widget.kind;
+    final copy = liveSearchJourneyCopy(kind);
+    final kindLabel = liveGuidedKindLabels[kind ?? ''];
     final status = running
         ? (reply == null ? 'BOT CHERCHE POUR VOUS' : 'BOT ANALYSE LES OFFRES')
-        : 'RECHERCHE TERMINÉE';
+        : rows.isEmpty ? 'BILAN DE LA RECHERCHE' : copy.heading;
     final median = waouhMedian(canonicalRows.where((row) => row['result_kind'] != 'announcement' && row['result_kind'] != 'service' && row['intent'] != 'ANNOUNCE').map(_rowPrice));
     final recommended = brief?.pick;
     final primaryRows = !_sell && recommended != null ? canonicalRows.where((row) => !_isOwn(row) && _roomFabric(row) == recommended.delegateId).take(1).toList() : <Map<String,dynamic>>[];
-    final otherRows = canonicalRows.where((row) => !primaryRows.contains(row)).toList();
+    final otherRows = (seller?.buyers ?? canonicalRows).where((row) => !primaryRows.contains(row)).toList();
     final botBar = revealed && !_sell && widget.kind != 'opportunite' && brief != null && brief.delegable.isNotEmpty && canonicalRows.isNotEmpty
         ? WaouhBotBar(
             count: brief.delegable.length > 4 ? 4 : brief.delegable.length,
@@ -585,15 +586,19 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
           )
         : null;
     String journey(Map<String,dynamic> row) => _sell ? 'sale' : widget.kind == 'opportunite' || row['result_kind'] == 'announcement' || row['intent'] == 'ANNOUNCE' ? 'opportunity' : widget.kind == 'prestation' ? 'project' : widget.kind == 'service' || row['result_kind'] == 'service' ? 'service' : 'purchase';
-    String actionLabel(Map<String,dynamic> row) => !_contactAllowed(row)&&journey(row)!='opportunity'
-        ? 'Ouvrir l’échange' : switch(journey(row)) { 'sale' => 'Contacter l’acheteur', 'opportunity' => _applicationSource(row) == null ? 'Postuler dans WAOUH' : 'Déposer sur le site de l’annonce', 'service' => 'Demander un devis', 'project' => 'Discuter du projet', _ => const ['trouver','demander'].contains(widget.kind) ? 'Voir la piste' : 'Intéressé' };
+    Uri? sourceAction(Map<String,dynamic> row) =>
+        journey(row) == 'opportunity' || (_sell && !_contactAllowed(row)) ? _applicationSource(row) : null;
+    String actionLabel(Map<String,dynamic> row) => _sell && !_contactAllowed(row)
+        ? 'Voir la demande d’origine'
+        : !_contactAllowed(row)&&journey(row)!='opportunity'
+        ? 'Ouvrir l’échange' : switch(journey(row)) { 'sale' => 'Contacter l’acheteur', 'opportunity' => _applicationSource(row) == null ? 'Postuler dans WAOUH' : 'Déposer sur le site de l’annonce', 'service' => 'Demander un devis', 'project' => 'Discuter du projet', _ => widget.kind == 'trouver' ? 'Voir la piste' : widget.kind == 'demander' ? 'Donner suite' : 'Intéressé' };
     Widget offerCard(Map<String,dynamic> row, {bool best=false}) => WaouhOfferCard(
                   title: _rowTitle(row),
                   priorityFacts: livePriorityFacts(row,journey(row),guided:widget.kind),
                   actionLabel: actionLabel(row),
                   botLabel: _sell ? 'Confier la vente' : 'Confier à Bot',
                   priceLabel: journey(row) == 'opportunity' ? 'Conditions à consulter' : reasonMoney(_rowPrice(row)),
-                  showPriceTag: journey(row) == 'purchase',
+                  showPriceTag: journey(row) == 'purchase' && !const ['trouver', 'demander'].contains(widget.kind),
                   tag: waouhPriceTag(_rowPrice(row), median),
                   photos: liveProductPhotos(row),
                   city: row['city']?.toString(),
@@ -607,8 +612,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
                   best: best,
                   own: _isOwn(row),
                   busy: _delegating,
-                  onWant: () async {
-                    final source = journey(row) == 'opportunity' ? _applicationSource(row) : null;
+                  onWant: _sell && !_contactAllowed(row) && sourceAction(row) == null ? null : () async {
+                    final source = sourceAction(row);
                     if (source == null) {
                       await _openManually(row);
                       return;
@@ -666,7 +671,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
             if (seller != null) ...[
               LiveSellerBriefCard(
                 brief: seller,
-                city: _goalFacts.city,
+                published: reply.articleId?.isNotEmpty == true,
+                onWatch: _watch,
                 delegating: _delegating,
                 delegated: _delegatedRoom != null,
                 onDelegate: () => _delegateBuyers(seller.buyers),
@@ -687,7 +693,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            if (canonicalRows.isEmpty) LiveMessageBubble(
+            if (canonicalRows.isEmpty && !_sell && rows.isNotEmpty) LiveMessageBubble(
               message: reply,
               actionsEnabled: true,
               onPayload: (payload) {
@@ -695,14 +701,24 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
                 widget.onPayload(payload);
               },
             ),
-            if (rows.isEmpty)
+            if (rows.isEmpty && !_sell) ...[
+              Text(copy.empty, style: Theme.of(context).textTheme.titleMedium),
               OutlinedButton(onPressed: _delegating ? null : _watch, child: const Text('Activer la veille')),
-            if (canonicalRows.isNotEmpty) ...[
+            ],
+            if (_sell)
+              for (final internal in [true, false])
+                if (otherRows.any((row) => liveWaouhBuyer(row) == internal))
+                  ExpansionTile(
+                    initiallyExpanded: internal,
+                    title: Text(internal ? 'Acheteurs sur WAOUH' : 'Acheteurs · sources externes'),
+                    children: [for (final row in otherRows.where((row) => liveWaouhBuyer(row) == internal)) offerCard(row)],
+                  ),
+            if (canonicalRows.isNotEmpty && !_sell) ...[
               const SizedBox(height: 14),
               for (final row in primaryRows) offerCard(row,best:true),
               if (widget.kind == 'opportunite' || (!_sell && primaryRows.isNotEmpty && !_contactAllowed(primaryRows.first))) FilledButton.icon(onPressed: _delegating ? null : _watch, icon: const Icon(Icons.notifications_none), label: Text(widget.kind == 'opportunite' ? 'Suivre l’opportunité' : 'Bot continue la recherche')),
               if (canonicalRows.length > 1) ExpansionTile(title: const Text('Comparer avec Bot'),children: [for(final row in canonicalRows.take(3)) ListTile(title:Text(_rowTitle(row),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(livePriorityFacts(row,journey(row),guided:widget.kind).entries.where((f)=>f.value!='À confirmer').take(3).map((f)=>'${f.key} : ${f.value}').join(' · ')),trailing:TextButton(onPressed:_delegating?null:()=>_openManually(row),child:const Text('Voir')))]),
-              if (otherRows.isNotEmpty) ExpansionTile(title: Text(primaryRows.isEmpty ? 'Offres (${otherRows.length})' : 'Autres offres (${otherRows.length})'), initiallyExpanded: primaryRows.isEmpty, children: [for(final row in otherRows) offerCard(row)]),
+              if (otherRows.isNotEmpty) ExpansionTile(title: Text('${copy.others} · ${otherRows.length}'), initiallyExpanded: primaryRows.isEmpty, children: [for(final row in otherRows) offerCard(row)]),
             ],
           ],
         ],

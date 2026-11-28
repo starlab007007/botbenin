@@ -1,4 +1,5 @@
 import type { WaouhResultCard } from "@/components/waouh/WaouhProductCard";
+import { waouhBuyer } from "../../../supabase/functions/_shared/waouh-track-sources";
 import { matchVerdict } from "../../../supabase/functions/_shared/waouh-need-domain";
 
 /** Repère de prix renvoyé avec la publication d'une annonce. */
@@ -17,6 +18,7 @@ export type SellerVerdict = {
   advice: string;
   asking: number;
   median: number;
+  suggested: number;
   low: number;
   high: number;
   count: number;
@@ -27,6 +29,8 @@ export type SellerVerdict = {
 export type SellerBrief = {
   /** Acheteurs qui correspondent vraiment à l'annonce. */
   buyers: WaouhResultCard[];
+  internal: WaouhResultCard[];
+  external: WaouhResultCard[];
   reachable: number;
   inZone: number;
   verdict: SellerVerdict | null;
@@ -40,8 +44,10 @@ const num = (value: unknown): number | null => {
 };
 
 const isReachable = (r: WaouhResultCard) => {
+  if (r.fabric_id?.startsWith("buyer:") || r.contact_policy?.can_auto_contact === true) return true;
+  if (r.contact_policy) return false;
   const level = String((r as { contactability_level?: unknown }).contactability_level ?? "C0");
-  return ["C2", "C3", "C4", "C5"].includes(level);
+  return ["C3", "C4", "C5"].includes(level);
 };
 
 const sameCity = (r: WaouhResultCard, city?: string | null) => {
@@ -57,8 +63,8 @@ export function sellerPriceVerdict(reference: PriceReference): SellerVerdict | n
   const median = num(reference?.median);
   const count = Number(reference?.comparable_count ?? 0);
   if (asking === null || median === null || count < 2) return null;
-  const low = num(reference?.low) ?? Math.min(asking, median);
-  const high = num(reference?.high) ?? Math.max(asking, median);
+  const low = num(reference?.low) ?? median;
+  const high = num(reference?.high) ?? median;
   const gap = (asking - median) / median;
   const tone: SellerVerdict["tone"] = gap <= -0.1 ? "low" : gap >= 0.1 ? "high" : "fair";
   const percent = Math.round(Math.abs(gap) * 100);
@@ -68,13 +74,14 @@ export function sellerPriceVerdict(reference: PriceReference): SellerVerdict | n
       ? `Votre prix est ${percent} % sous le marché`
       : `Votre prix est ${percent} % au-dessus du marché`;
   const advice = tone === "fair"
-    ? "Vous pouvez le laisser tel quel : il se compare bien aux autres annonces."
+    ? "Gardez votre prix, proche des annonces comparables."
     : tone === "low"
-      ? "Vous vendrez sans doute vite, mais vous pouvez demander davantage."
-      : "Attendez-vous à négocier, ou baissez un peu pour vendre plus vite.";
-  const span = Math.max(high, asking) - Math.min(low, asking);
-  const position = span <= 0 ? 50 : Math.round(((asking - Math.min(low, asking)) / span) * 100);
-  return { tone, label, advice, asking, median, low: Math.min(low, asking), high: Math.max(high, asking), count, position: Math.min(96, Math.max(4, position)) };
+      ? "Vous pouvez relever votre prix vers la médiane des annonces."
+      : "Pour limiter les écarts en négociant, rapprochez-vous de la médiane.";
+  const position = high > low ? Math.round(((asking - low) / (high - low)) * 100)
+    : asking === median ? 50 : asking < median ? 0 : 100;
+  return { tone, label, advice, asking, median, suggested: tone === "fair" ? asking : Math.round(median),
+    low, high, count, position: Math.min(96, Math.max(4, position)) };
 }
 
 /**
@@ -86,6 +93,8 @@ export function sellerBrief(
   ctx: { reference?: PriceReference; city?: string | null; query?: string | null } = {},
 ): SellerBrief {
   const buyers = results.filter((r) => {
+    const intent = r.intent?.toUpperCase();
+    if (intent && intent !== "BUY" && intent !== "RFQ") return false;
     if (!ctx.query?.trim()) return true;
     return matchVerdict(ctx.query, {
       subject: r.title,
@@ -98,16 +107,15 @@ export function sellerBrief(
   });
   const verdict = sellerPriceVerdict(ctx.reference ?? null);
   const asking = num(ctx.reference?.asking_price);
-  const count = Number(ctx.reference?.comparable_count ?? 0);
   const priceNote = verdict
     ? null
     : asking === null
       ? "Ajoutez un prix pour que je le compare au marché."
-      : count < 2
-        ? "Aucune annonce comparable publiée : votre prix ne peut pas encore être situé."
-        : null;
+      : "Votre prix ne peut pas encore être situé. Trop peu d’annonces comparables.";
   return {
     buyers,
+    internal: buyers.filter(waouhBuyer),
+    external: buyers.filter(row => !waouhBuyer(row)),
     reachable: buyers.filter(isReachable).length,
     inZone: buyers.filter((r) => sameCity(r, ctx.city)).length,
     verdict,

@@ -65,6 +65,16 @@ describe("fenêtre de recherche du Chat", () => {
     expect(document.querySelector("[data-delegate]")).toBeNull();
   });
 
+  it("conserve le conseil de prix même si aucun acheteur ne ressort", async () => {
+    await render(search({ kind: "vendre", results: [],
+      priceReference: { asking_price: 300000, comparable_count: 3, low: 180000, median: 200000, high: 260000 },
+    }));
+    const brief = document.querySelector('[data-testid="seller-brief"]');
+    expect(brief?.textContent).toContain("Prix conseillé");
+    expect(brief?.textContent).toContain("Aucun acheteur correspondant");
+    expect(document.querySelector("[data-delegate]")).toBeNull();
+  });
+
   it("affiche toutes les photos réelles dans la galerie et permet de les parcourir", async () => {
     const value = search();
     value.results[0] = {...value.results[0], photos:["https://example.org/one.jpg","https://example.org/two.jpg"]};

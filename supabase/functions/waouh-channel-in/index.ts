@@ -36,6 +36,7 @@ import { extractOfferAmount } from "../_shared/waouh-negotiation-intent.ts";
 import { negotiationActionsV3 } from "../_shared/waouh-commands.ts";
 import { renderCatalog, unavailableKey } from "../_shared/waouh-message-catalog.ts";
 import {freeDiscoveryPlan,freeDiscoveryResultFits,marketReference} from "../_shared/waouh-free-discovery.ts";
+import {selectBuyerLeads} from "../_shared/waouh-track-sources.ts";
 import {loadDiscoveryRecords} from "../_shared/waouh-discovery-records.ts";
 import { matchVerdict } from "../_shared/waouh-need-domain.ts";
 import {
@@ -455,6 +456,8 @@ async function enrichChatWithSignalFabric(
     text: string;
     city?: string | null;
     coreResults: any[];
+    saleArticleId?: string | null;
+    refreshOwnerId?: string | null;
   },
 ) {
   const intent = String(input.intent || "").toUpperCase();
@@ -476,7 +479,27 @@ async function enrichChatWithSignalFabric(
   const budgetMax=mode==="find_sellers"?plan.budget_max:null;
   const query=plan.normalized_query;
   try {
-    const {records:data}=await loadDiscoveryRecords(sb,{query,mode});
+    const refresh = mode === "find_buyers" && input.refreshOwnerId
+      ? fetch(`${SUPABASE_URL}/functions/v1/${AGENTIC_CORE_FUNCTION}`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${SERVICE}`,
+            "Content-Type": "application/json",
+            "x-waouh-owner-id": input.refreshOwnerId,
+          },
+          body: JSON.stringify({
+            action: "nexus.global_discovery",
+            payload: { query, city: plan.city, discovery_kind: "sale", limit: 12, refresh_external: true },
+          }),
+          signal: AbortSignal.timeout(14000),
+        }).then(async response => {
+          if (response.ok) await response.arrayBuffer();
+        }).catch(() => null)
+      : null;
+    const {records:initial}=await loadDiscoveryRecords(sb,{query,mode});
+    const {records:data}=refresh
+      ? await refresh.then(()=>loadDiscoveryRecords(sb,{query,mode})).catch(()=>({records:initial}))
+      : {records:initial};
 
     const fold = (value: unknown) =>
       String(value ?? "")
@@ -753,14 +776,15 @@ async function enrichChatWithSignalFabric(
       if (existing.has(key)) continue;
       existing.add(key);
       appended.push(candidate);
-      if (enrichedCore.length + appended.length >= 12) break;
+      if (mode !== "find_buyers" && enrichedCore.length + appended.length >= 12) break;
     }
 
     // Dernier filtre, toutes sources confondues : aucune fiche hors sujet ne doit
     // atteindre la personne, même venue du moteur historique.
     const relevant = [...enrichedCore, ...appended].filter((row: any) =>
       freeDiscoveryResultFits(query,row,{mode,city:scoringCity,budgetMax}));
-    const results = relevant.map(
+    const selection = mode === "find_buyers" ? selectBuyerLeads(relevant, 12) : relevant;
+    const results = selection.map(
       (row: any, index: number) => ({ ...row, index: index + 1 }),
     );
     const top = ranked[0] as any;
@@ -775,7 +799,7 @@ async function enrichChatWithSignalFabric(
     if (mode === "find_buyers") {
       const asking = chatAskingPrice(input.text);
       const {records:comparables}=await loadDiscoveryRecords(sb,{query,mode:"find_sellers"});
-      const reference=marketReference(query,comparables,scoringCity);
+      const reference=marketReference(query,comparables,scoringCity,input.saleArticleId);
       if(reference||asking!==null)priceReference={asking_price:asking,
         comparable_count:reference?.sample_size??0,low:reference?.minimum??null,
         median:reference?.median??null,high:reference?.maximum??null};
@@ -2485,6 +2509,8 @@ Deno.serve(async (req) => {
       text,
       city,
       coreResults,
+      saleArticleId: core.article_id ?? null,
+      refreshOwnerId: channel === "web" && chatControl.automation_enabled !== false ? user.auth_user_id ?? authUserId : null,
     });
     const results: any[] = nexus.results;
     // Une valeur explicite du moteur reste prioritaire ; sinon NEXUS fournit

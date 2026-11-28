@@ -127,7 +127,7 @@ class WaouhOfferCard extends StatelessWidget {
   final Map<String,String> priorityFacts;
   final String? city, contactLabel;
   final bool verified, best, own, busy;
-  final VoidCallback onWant;
+  final VoidCallback? onWant;
   final VoidCallback? onBot;
   final VoidCallback? onDetails;
 
@@ -180,11 +180,11 @@ class WaouhOfferCard extends StatelessWidget {
                 const Text('Votre annonce', style: TextStyle(fontWeight: FontWeight.w800, color: _muted))
               else
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch,children: [
-                  SizedBox(
+                  if (onWant != null) SizedBox(
                       height: 52,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF3EFFF), foregroundColor: const Color(0xFF281753), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
-                        onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant(); },
+                        onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant!(); },
                         icon: const Icon(Icons.favorite_rounded),
                         label: Text(actionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
                       ),

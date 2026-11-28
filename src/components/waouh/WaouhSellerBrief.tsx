@@ -1,10 +1,10 @@
-import { useMemo, type ReactNode } from "react";
-import { MapPin, ShieldCheck, Users } from "lucide-react";
+import { useMemo } from "react";
+import { Globe2, ShieldCheck, Users } from "lucide-react";
 import type { WaouhResultCard } from "@/components/waouh/WaouhProductCard";
 import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
 import { briefMoney } from "@/lib/waouh/chatMarketBrief";
 import { sellerBrief, type PriceReference } from "@/lib/waouh/sellerBrief";
-import { WaouhPriorityFacts } from "./WaouhPriorityFacts";
+import { offerReachable } from "./WaouhOfferActions";
 import { WaouhDelegateButton } from "./WaouhDelegateButton";
 import "./waouh-search-live.css";
 
@@ -12,28 +12,29 @@ import "./waouh-search-live.css";
  * Après la publication d'une annonce : le prix demandé situé face au marché, les
  * acheteurs qui correspondent vraiment, et la possibilité de confier la vente à Bot.
  */
-export function WaouhSellerBrief({ results, reference, city, query, articleId, renderPrimary, onWatch, watchBusy }: {
+export function WaouhSellerBrief({ results, reference, city, query, articleId, onWatch, watchBusy, summaryOnly = false }: {
   results: WaouhResultCard[];
   reference?: PriceReference;
   city?: string | null;
   query?: string | null;
   articleId?: string;
-  renderPrimary?: (row:WaouhResultCard)=>ReactNode;
   onWatch?:()=>void;
   watchBusy?:boolean;
+  summaryOnly?: boolean;
 }) {
   const brief = useMemo(() => sellerBrief(results, { reference, city, query }), [results, reference, city, query]);
   const { verdict, buyers } = brief;
   if (!verdict && !buyers.length && !brief.priceNote) return null;
-  const first = buyers[0] ?? null;
+  const contactable = buyers.filter(row => row.fabric_id && offerReachable(row));
+  const first = contactable[0];
 
   return (
     <section className="wsl-brief" aria-label="Votre vente" data-testid="seller-brief">
       <header className="wsl-brief-head">
         <BotLiveAvatar size={38} />
         <div>
-          <strong>Votre annonce est en ligne</strong>
-          <span>{buyers.length ? `${buyers.length} acheteur${buyers.length > 1 ? "s" : ""} possible${buyers.length > 1 ? "s" : ""}` : "Je cherche des acheteurs pour vous"}</span>
+          <strong>{articleId ? "Votre annonce est en ligne" : "Votre vente"}</strong>
+          <span>{buyers.length ? `${buyers.length} acheteur${buyers.length > 1 ? "s" : ""} possible${buyers.length > 1 ? "s" : ""}` : "Aucun acheteur correspondant pour le moment"}</span>
         </div>
       </header>
 
@@ -51,44 +52,27 @@ export function WaouhSellerBrief({ results, reference, city, query, articleId, r
             <span>Médiane {briefMoney(verdict.median)}</span>
             <span>{briefMoney(verdict.high)}</span>
           </div>
+          <div className="wsl-seller-position">
+            <span>Votre prix <b>{briefMoney(verdict.asking)}</b></span>
+            <span>Prix conseillé <b>{briefMoney(verdict.suggested)}</b></span>
+          </div>
           <p className="wsl-seller-advice">{verdict.advice}</p>
         </div>
       )}
       {brief.priceNote && <p className="wsl-seller-advice">{brief.priceNote}</p>}
 
-      {buyers.length > 0 && (
-        <div className="wsl-stats">
-          <div>
-            <span><Users size={13} aria-hidden="true" />Acheteurs</span>
-            <b>{buyers.length}</b>
-            <small>correspondant à votre annonce</small>
-          </div>
-          <div>
-            <span><ShieldCheck size={13} aria-hidden="true" />Joignables</span>
-            <b>{brief.reachable}/{buyers.length}</b>
-            <small>contact possible</small>
-          </div>
-          <div>
-            <span><MapPin size={13} aria-hidden="true" />Votre zone</span>
-            <b>{city ? `${brief.inZone}/${buyers.length}` : "—"}</b>
-            <small>{city || "Zone non précisée"}</small>
-          </div>
-        </div>
-      )}
+      <div className="wsl-stats" aria-label="Pistes d’acheteurs">
+        <div><span><Users size={13} aria-hidden="true" />Sur WAOUH</span><b>{brief.internal.length}</b></div>
+        <div><span><Globe2 size={13} aria-hidden="true" />Sources externes</span><b>{brief.external.length}</b></div>
+        <div><span><ShieldCheck size={13} aria-hidden="true" />Joignables</span><b>{contactable.length}</b></div>
+      </div>
 
-      {first && <div><strong>{first.title}</strong><WaouhPriorityFacts result={first} kind="vendre" query={query}/></div>}
-      {first && renderPrimary?.(first)}
-      {first && (
-        <WaouhDelegateButton
-          result={first as never}
-          mode="sell"
-          articleId={articleId}
-          city={city}
-          label={buyers.length > 1 ? `Confier la vente à Bot · ${Math.min(4, buyers.length)} acheteurs` : "Confier la vente à Bot"}
-          alternates={buyers.slice(1, 4).map((b) => ({ fabric_id: String((b as { fabric_id?: unknown }).fabric_id ?? ""), city: b.city ?? null }))}
-        />
+      {!summaryOnly && first && articleId && (
+        <WaouhDelegateButton result={first as never} mode="sell" discoveryKind="sale" articleId={articleId}
+          city={city} label="Confier la vente à Bot"
+          alternates={contactable.slice(1, 4).map(b => ({ fabric_id: b.fabric_id!, city: b.city ?? null }))} />
       )}
-      {!buyers.length && onWatch && <button type="button" className="wsl-premium-watch" disabled={watchBusy} onClick={onWatch}>Bot cherche des acheteurs</button>}
+      {!summaryOnly && !first && onWatch && <button type="button" className="wsl-premium-watch" disabled={watchBusy} onClick={onWatch}>Activer la veille acheteurs</button>}
     </section>
   );
 }
