@@ -2,7 +2,7 @@
 // Appareils et notifications push (FCM HTTP v1).
 //  - Utilisateur connecté : { fcm_token, platform } enregistre l'appareil ; { action: "unregister", fcm_token } le retire.
 //  - Appel interne planifié (pg_cron) : { action: "tick" } pousse les nouvelles notifications.
-// Sans le secret FCM_SERVICE_ACCOUNT_JSON, le tick marque simplement les notifications comme traitées (aucune erreur).
+// Si FCM est indisponible, les notifications récentes restent éligibles jusqu’à leur expiration.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import { isServiceCaller, isTickCaller } from "../_shared/waouh-internal-auth.ts";
 
@@ -20,10 +20,6 @@ const PUSH_MAX_AGE_MS = 10 * 60_000;
 // ───────── FCM HTTP v1 ─────────
 type ServiceAccount = { client_email: string; private_key: string; project_id: string; token_uri?: string };
 let cachedToken: { value: string; exp: number } | null = null;
-
-function loadServiceAccount(): ServiceAccount | null {
-  return serviceAccountStatus().account;
-}
 
 /** Diagnostic sans fuite : indique seulement POURQUOI la clé n'est pas utilisable. */
 function serviceAccountStatus(): { account: ServiceAccount | null; reason: string } {
@@ -94,7 +90,10 @@ async function sendFcm(sa: ServiceAccount, token: string, msg: { title: string; 
   if (res.ok) return "ok" as const;
   const err = await res.json().catch(() => ({}));
   const status = String(err?.error?.status || "");
-  if (res.status === 404 || status === "NOT_FOUND" || status === "UNREGISTERED" || status === "INVALID_ARGUMENT") return "invalid" as const;
+  const details = Array.isArray(err?.error?.details) ? err.error.details : [];
+  if (details.some((detail: { errorCode?: string }) => detail?.errorCode === "UNREGISTERED")) {
+    return "invalid" as const;
+  }
   console.warn("[push] fcm send failed", res.status, status);
   return "error" as const;
 }
@@ -141,8 +140,9 @@ async function runTick(admin: any, limit: number) {
   const since = new Date(Date.now() - PUSH_MAX_AGE_MS).toISOString();
 
   // Les notifications trop anciennes ne sont jamais poussées (reprise après une panne, par exemple).
-  await admin.from("waouh_notifications").update({ push_sent_at: new Date().toISOString() })
+  const { error: expiryError } = await admin.from("waouh_notifications").update({ push_sent_at: new Date().toISOString() })
     .is("push_sent_at", null).lt("sent_at", since);
+  if (expiryError) throw expiryError;
 
   const { data: pending, error } = await admin.from("waouh_notifications")
     .select("id,user_id,notification_type,payload,conversation_id,sent_at,read_at,channel")
@@ -150,28 +150,37 @@ async function runTick(admin: any, limit: number) {
   if (error) throw error;
   if (!pending?.length) return { processed: 0, sent: 0 };
 
-  // Réservation atomique : un tick concurrent ne renvoie pas les mêmes lignes.
-  const ids = pending.map((n: any) => n.id);
-  const { data: claimed } = await admin.from("waouh_notifications")
-    .update({ push_sent_at: new Date().toISOString() }).in("id", ids).is("push_sent_at", null).select("id");
-  const claimedIds = new Set((claimed || []).map((r: any) => r.id));
-  const rows = pending.filter((n: any) => claimedIds.has(n.id) && !n.read_at);
+  const { account: sa, reason } = serviceAccountStatus();
+  if (!sa) return { processed: 0, sent: 0, fcm: "not_configured", fcm_reason: reason, tokens: await countTokens(admin) };
 
-  const sa = loadServiceAccount();
-  if (!sa || !rows.length) return { processed: claimedIds.size, sent: 0, fcm: sa ? "ready" : "not_configured", fcm_reason: serviceAccountStatus().reason, tokens: await countTokens(admin) };
-
-  const waouhIds = [...new Set(rows.map((n: any) => n.user_id).filter(Boolean))];
-  const { data: users } = await admin.from("waouh_users").select("id,auth_user_id").in("id", waouhIds);
+  const waouhIds = [...new Set(pending.map((n: any) => n.user_id).filter(Boolean))];
+  const { data: users, error: usersError } = await admin.from("waouh_users").select("id,auth_user_id").in("id", waouhIds);
+  if (usersError) throw usersError;
   const authOf = new Map<string, string>((users || []).filter((u: any) => u.auth_user_id).map((u: any) => [u.id, u.auth_user_id]));
   const authIds = [...new Set(authOf.values())];
-  if (!authIds.length) return { processed: claimedIds.size, sent: 0 };
-  const { data: tokens } = await admin.from("device_tokens").select("user_id,fcm_token").in("user_id", authIds);
+  if (!authIds.length) return { processed: 0, sent: 0 };
+
+  const { data: tokens, error: tokensError } = await admin.from("device_tokens").select("user_id,fcm_token").in("user_id", authIds);
+  if (tokensError) throw tokensError;
   const tokensByAuth = new Map<string, string[]>();
   for (const t of tokens || []) {
     const list = tokensByAuth.get(t.user_id) || [];
     list.push(t.fcm_token);
     tokensByAuth.set(t.user_id, list);
   }
+
+  // Authentifier FCM avant de réserver des lignes. En cas d’échec OAuth,
+  // le prochain tick peut reprendre les notifications encore récentes.
+  if (tokensByAuth.size) await accessToken(sa);
+
+  // Réservation atomique entre les ticks concurrents.
+  const ids = pending.map((n: any) => n.id);
+  const { data: claimed, error: claimError } = await admin.from("waouh_notifications")
+    .update({ push_sent_at: new Date().toISOString() }).in("id", ids).is("push_sent_at", null).select("id,read_at");
+  if (claimError) throw claimError;
+  const claimedIds = new Set((claimed || []).map((r: any) => r.id));
+  const unreadIds = new Set((claimed || []).filter((r: any) => !r.read_at).map((r: any) => r.id));
+  const rows = pending.filter((n: any) => unreadIds.has(n.id));
 
   let sent = 0;
   for (const n of rows) {
