@@ -1561,7 +1561,7 @@ Deno.serve(async (req) => {
               query: `${resolvedTitle} ${product.brand || ""} ${product.model || ""}`.trim(),
               city: user!.city, category: productCategory,
               brand: product.brand ?? null, model: product.model ?? null,
-              askedPrice: finalPrice,
+              askedPrice: finalPrice,askedCurrency:'XOF',
             }),
             new Promise<null>((res) => setTimeout(() => res(null), 6000)),
           ]);
@@ -1912,7 +1912,7 @@ Deno.serve(async (req) => {
                 article_id: m.id,
                 query: `${m.title || ""} ${m.brand || ""} ${m.model || ""}`.trim(),
                 city: m.city, category: m.category,
-                askedPrice: Number(m.price || 0),
+                askedPrice: Number(m.price || 0),askedCurrency:m.currency??'XOF',
                 fastMode: true,
               }),
               new Promise<null>((res) => setTimeout(() => res(null), 2500)),

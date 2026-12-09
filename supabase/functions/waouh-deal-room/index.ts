@@ -50,20 +50,19 @@ async function deliveryFor(sb:any,userId:string,roomId:string){
  if(view?.is_buyer&&['assigned','picked_up'].includes(view.status))view.code=await deliveryCode(roomId,Number(view.version));
  return {view};
 }
-// Repère marché du salon : annonces WAOUH + sites externes + verdict IA. Mis en cache 30 min par salon
-// pour ne pas ralentir les lectures répétées ; la première lecture n'attend pas plus de 6 s.
-const marketCache=new Map<string,{at:number;value:any;pending?:Promise<any>}>();
+// Only concurrent work is shared. Persisted evidence is revalidated by the shared comparator.
+const marketPending=new Map<string,Promise<any>>();
 async function roomMarket(sb:any,data:any){
- const id=String(data?.deal_room_id||'');const title=String(data?.title||'').trim();
+ const id=String(data?.deal_room_id||''),title=String(data?.title||'').trim();
  if(!id||title.length<2)return null;
- const hit=marketCache.get(id);
- if(hit&&!hit.pending&&Date.now()-hit.at<1800000)return hit.value;
- const pending=hit?.pending??compareMarketPrice(sb,{query:title.slice(0,80),city:data?.product?.city??null,askedPrice:Number(data?.price)||null}).then(r=>{
-  const v=r?.stats?.median&&r.stats.n>=2?{median:r.stats.median,low:r.stats.p25??r.stats.min,high:r.stats.p75??r.stats.max,count:r.stats.n,advice:r.verdict?.advice||null,sources:[...new Set((r.samples||[]).map((x:any)=>String(x.source||'')).filter(Boolean))].slice(0,4)}:null;
-  marketCache.set(id,{at:Date.now(),value:v});return v;
- }).catch(()=>{marketCache.set(id,{at:Date.now(),value:null});return null;});
- if(!hit?.pending)marketCache.set(id,{at:hit?.at??0,value:hit?.value??null,pending});
- return await Promise.race([pending,new Promise(res=>setTimeout(()=>res(hit?.value??null),6000))]);
+ const input={query:title.slice(0,80),city:data?.product?.city??null,askedPrice:Number(data?.price)||null,askedCurrency:data?.product?.currency??'UNKNOWN'};
+ const key=await digest({id,...input});
+ let pending=marketPending.get(key);
+ if(!pending){
+  pending=compareMarketPrice(sb,input).then(r=>r?.stats?.median&&r.stats.n>=2?{median:r.stats.median,low:r.stats.p25??r.stats.min,high:r.stats.p75??r.stats.max,count:r.stats.n,advice:r.verdict?.advice||null,sources:[...new Set((r.samples||[]).map((x:any)=>String(x.source||'')).filter(Boolean))].slice(0,4)}:null).catch(()=>null).finally(()=>marketPending.delete(key));
+  marketPending.set(key,pending);
+ }
+ return await Promise.race([pending,new Promise(res=>setTimeout(()=>res(null),6000))]);
 }
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:waouhCorsHeaders});

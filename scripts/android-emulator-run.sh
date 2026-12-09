@@ -13,8 +13,13 @@ if [ "${CAPTURE_SCREEN_VIDEO:-1}" = 1 ]; then
   ( for i in 1 2 3 4; do adb shell screenrecord --bit-rate 2000000 --time-limit 175 "/sdcard/run_$i.mp4" || break; done ) &
   REC=$!
 fi
+# Preserve pre-disconnection evidence; the final adb dump is unavailable after a VM exit.
+(ulimit -f 32768; exec adb logcat -v threadtime) > "$OUT/logcat-live.txt" 2>&1 &
+LOGCAT_PID=$!
 python3 scripts/android-emulator-smoke.py "$APK"
 STATUS=$?
+kill "$LOGCAT_PID" 2>/dev/null || true
+wait "$LOGCAT_PID" 2>/dev/null || true
 if [ -n "${REC:-}" ]; then
   adb shell pkill -INT screenrecord || true
   sleep 4
