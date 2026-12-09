@@ -21,5 +21,15 @@ verified = request()
 after = {key: verified.get(key) for key in keys}
 assert after == desired, 'Auth hardening did not persist'
 result = {'project': project, 'before': before, 'after': after, 'verified': True}
+# Read-only native OAuth diagnostics; never serialize provider credentials.
+native_callback = 'bj.bot.waouhapp://login-callback/app/auth'
+patterns = [value.strip() for value in str(verified.get('uri_allow_list') or '').split(',') if value.strip()]
+result['native_oauth'] = {
+    'google_enabled': verified.get('external_google_enabled'),
+    'google_client_present': bool(verified.get('external_google_client_id')),
+    'google_secret_present': bool(verified.get('external_google_secret')),
+    'native_callback_exact': native_callback in patterns,
+    'native_scheme_registered': any(value.startswith('bj.bot.waouhapp://') for value in patterns),
+}
 Path('auth-hardening-result.json').write_text(json.dumps(result, indent=2))
 print(json.dumps(result))
