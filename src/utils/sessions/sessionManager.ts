@@ -50,11 +50,11 @@ export const createAnonymousVisitorSession = async (
     }
     
     if (!data || typeof data !== 'string') {
-      console.error('[sessionManager] Invalid session token returned:', data);
+      console.error('[sessionManager] Invalid session token returned');
       return { error: "Invalid session token returned from server" };
     }
     
-    console.log(`[sessionManager] Session created successfully with corrected final system: ${data}`);
+    console.log('[sessionManager] Session created successfully');
     return data;
     
   } catch (error: any) {

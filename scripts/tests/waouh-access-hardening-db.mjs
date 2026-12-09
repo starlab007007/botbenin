@@ -24,4 +24,18 @@ await login('authenticated',owner);assert.equal((await history()).rows.length,1)
 await login('authenticated','00000000-0000-4000-8000-000000000009');assert.equal((await db.query('select * from get_admin_dashboard_stats()')).rows.length,1);
 await login('service_role');assert.equal((await db.query('select repair_system_final()')).rows[0].repair_system_final,1);
 await db.exec('reset role');await db.query("update anonymous_visitor_sessions set started_at=now()-interval '25 hours'");await login('anon');await assert.rejects(history(token),/history_access_denied/);
-await db.close();console.log('Access matrix passed: visitor/session expiry/user A/user B/admin/service; no cross-owner history, no visitor repair or notification mutation.');
+// Legacy helpers remain usable inside trusted RPCs, but cannot be called directly
+// with arbitrary session values by visitors or unrelated signed-in accounts.
+await db.exec('reset role');
+const legacyNames=['reconcile_bot_user_session_token','reconcile_session_final','save_message_final','create_bot_user_if_not_exists'];
+for(const name of legacyNames) await db.exec(`create function public.${name}(uuid,text) returns integer language sql security definer as $$select 1$$;`);
+await db.exec(`create function public.audit_trusted_session_fixture() returns integer language sql security definer as $$select public.reconcile_session_final(null,'trusted session')$$;`);
+await db.exec(await readFile('supabase/migrations/20261209171257_legacy_session_rpc_direct_access.sql','utf8'));
+for(const role of ['anon','authenticated']) {
+ await login(role,role==='authenticated'?other:'');
+ for(const name of legacyNames) await assert.rejects(db.query(`select public.${name}(null,'%')`),/permission denied/);
+ assert.equal((await db.query('select audit_trusted_session_fixture() value')).rows[0].value,1);
+}
+await login('service_role');
+for(const name of legacyNames) assert.equal((await db.query(`select public.${name}(null,'trusted session') value`)).rows[0].value,1);
+await db.close();console.log('Access matrix passed: visitor/session expiry/user A/user B/admin/service; no cross-owner history, no visitor repair or notification mutation; legacy session direct calls denied, trusted callers preserved.');
