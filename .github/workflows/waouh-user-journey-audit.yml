@@ -5,6 +5,10 @@ on:
     paths:
       - 'scripts/waouh-audit-public-browser.mjs'
       - '.github/workflows/waouh-user-journey-audit.yml'
+      - 'scripts/tests/waouh-*-db.mjs'
+      - 'supabase/migrations/*push_delivery*'
+      - 'supabase/migrations/*rpc_access*'
+      - 'supabase/migrations/*mandate_reply*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,7 +67,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p journey-audit/contracts
-          for suite in waouh-business-journey-db waouh-convergence-db waouh-deal-room-db waouh-discovery-db waouh-unified-search-db; do
+          for suite in waouh-push-delivery-db waouh-access-hardening-db waouh-mandate-receipts-db waouh-business-journey-db waouh-convergence-db waouh-deal-room-db waouh-discovery-db waouh-unified-search-db; do
             node "scripts/tests/$suite.mjs" 2>&1 | tee "journey-audit/contracts/$suite.log"
           done
       - name: User interface and sale transition contracts (mocked services)

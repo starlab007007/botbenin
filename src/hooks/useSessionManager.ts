@@ -71,7 +71,7 @@ export const useSessionManager = ({ botId, entryPoint = 'direct' }: UseSessionMa
           // Tentative de réparation automatique sécurisée finale corrigée
           try {
             console.log('[useSessionManager] Tentative de réparation automatique sécurisée finale corrigée...');
-            await supabase.rpc('repair_system_final');
+            // Public clients never trigger global repairs. Retry only the session request.
             
             // Réessayer après la réparation
             if (retryCountRef.current < 2) {

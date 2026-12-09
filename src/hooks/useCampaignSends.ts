@@ -56,7 +56,7 @@ export const useCampaignSends = () => {
         .update({
           status: 'pending',
           error_message: null,
-          retry_count: send.retry_count + 1
+          metadata: { ...(send.metadata ?? {}), retry_count: Number(send.metadata?.retry_count ?? send.retry_count ?? 0) + 1 }
         })
         .eq('id', send.id);
 

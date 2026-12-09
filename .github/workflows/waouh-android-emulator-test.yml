@@ -11,6 +11,8 @@ on:
       - 'scripts/android-emulator-*.py'
       - 'scripts/android-emulator-*.sh'
       - 'scripts/tests/test_android_emulator_smoke.py'
+      - 'scripts/tests/waouh-push-delivery-db.mjs'
+      - 'scripts/tests/waouh-mandate-receipts-db.mjs'
   pull_request:
     branches: [prod]
     paths:
@@ -18,6 +20,8 @@ on:
       - 'scripts/android-emulator-smoke.py'
       - 'scripts/android-emulator-*.sh'
       - 'scripts/tests/test_android_emulator_smoke.py'
+      - 'scripts/tests/waouh-push-delivery-db.mjs'
+      - 'scripts/tests/waouh-mandate-receipts-db.mjs'
   workflow_dispatch:
     inputs:
       api_level:

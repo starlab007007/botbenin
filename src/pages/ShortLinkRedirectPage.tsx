@@ -130,20 +130,7 @@ export const ShortLinkRedirectPage: React.FC = () => {
         .single();
 
       if (linkData?.bot_id) {
-        // Exécuter le diagnostic automatique
-        const { data: diagnosticResult } = await supabase.rpc('diagnose_bot_session_issues', {
-          p_bot_id: linkData.bot_id
-        });
-
-        console.log('🔍 Résultat du diagnostic:', diagnosticResult);
-        
-        // Tenter une réparation automatique
-        const { data: autoFixResult } = await supabase.rpc('auto_fix_session_issues', {
-          p_bot_id: linkData.bot_id
-        });
-
-        console.log('🔧 Réparation automatique:', autoFixResult);
-        
+        // No global diagnostic or repair RPC is available to a public redirect.
         // Réessayer après la réparation
         setTimeout(() => {
           handleRedirect();

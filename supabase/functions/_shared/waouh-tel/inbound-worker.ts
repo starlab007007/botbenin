@@ -88,6 +88,11 @@ async function captureOpportunityReply(
       .select("*").eq("id", contactEvent.journey_id).maybeSingle();
     if (!journey || ["completed","cancelled"].includes(String(journey.stage || ""))) return false;
 
+    const replyMandate = contactEvent.mandate_id ?? journey.mandate_id ?? null;
+    if(replyMandate) {
+      const receipt = await admin.rpc("waouh_record_mandate_reply", {p_mandate:replyMandate,p_journey:journey.id,p_inbound_ref:String(inbound.id)});
+      throwIfError(receipt,"mandate_reply_receipt");
+    }
     await appendExternalReply(admin,journey,String(event.text || ""),event.channel,inbound.id);
     if (["negotiating", "agreed", "executing"].includes(journey.stage)) {
       await avatarNotice(admin,journey.owner_id,`native-external-reply:${inbound.id}`,`Réponse ${event.channel.toUpperCase()} : ${String(event.text || "").slice(0,180)}`,journey);
@@ -184,18 +189,6 @@ async function captureOpportunityReply(
         verified_at: replyAt,
         updated_at: replyAt,
       }).eq("id", contactId);
-    }
-
-    const mandateId = contactEvent.mandate_id ?? journey.mandate_id ?? null;
-    if (mandateId) {
-      const { data: mandate } = await admin.from("waouh_avatar_mandates")
-        .select("replied_count").eq("id", mandateId).maybeSingle();
-      if (mandate) {
-        await admin.from("waouh_avatar_mandates").update({
-          replied_count: Number(mandate.replied_count || 0) + 1,
-          updated_at: replyAt,
-        }).eq("id", mandateId);
-      }
     }
 
     const { data: ownerWaouh } = await admin.from("waouh_users")

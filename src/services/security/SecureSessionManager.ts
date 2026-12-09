@@ -39,24 +39,14 @@ export class SecureSessionManager {
       const sessionToken = `anon_${SecurityManager.generateSecureToken(32)}`;
       const fingerprint = await this.generateSecureFingerprint();
 
-      // Préparation des métadonnées de session
-      const sessionMetadata = {
-        entry_point: entryPoint,
-        user_agent: navigator.userAgent?.substring(0, 500) || 'unknown',
-        fingerprint_hash: fingerprint,
-        created_at: new Date().toISOString(),
-        security_level: 'high'
-      };
-
       // Sauvegarde directe avec une approche simplifiée
       const { data, error } = await supabase
         .from('anonymous_visitor_sessions')
         .insert({
           session_token: sessionToken,
           bot_id: botValidation.sanitized,
-          visitor_fingerprint: fingerprint,
-          metadata: SecurityManager.sanitizeLogData(sessionMetadata),
-          expires_at: new Date(Date.now() + this.SESSION_DURATION).toISOString()
+          entry_point: entryPoint,
+          is_active: true
         })
         .select('session_token')
         .single();
@@ -69,7 +59,7 @@ export class SecureSessionManager {
       // Stockage local sécurisé
       this.storeSessionLocally(sessionToken, fingerprint);
 
-      console.log(`[SecureSessionManager] Secure session created successfully: ${sessionToken.substring(0, 10)}...`);
+      console.log('[SecureSessionManager] Session created successfully');
       return { success: true, sessionToken };
 
     } catch (error: any) {
@@ -91,9 +81,10 @@ export class SecureSessionManager {
       // Vérification directe avec une approche simplifiée
       const { data, error } = await supabase
         .from('anonymous_visitor_sessions')
-        .select('session_token, expires_at')
+        .select('session_token, started_at, is_active')
         .eq('session_token', sessionValidation.sanitized)
-        .gt('expires_at', new Date().toISOString())
+        .eq('is_active', true)
+        .gte('started_at', new Date(Date.now() - this.SESSION_DURATION).toISOString())
         .single();
 
       if (error || !data) {
