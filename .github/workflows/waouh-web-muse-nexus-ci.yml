@@ -264,6 +264,8 @@ jobs:
           deno test --node-modules-dir=none supabase/functions/_shared/waouh-unified-quality-test.ts
           deno test --node-modules-dir=none supabase/functions/_shared/waouh-contact-photos-test.ts
           deno test --node-modules-dir=none supabase/functions/_shared/waouh-ttl-cache-test.ts
+          node scripts/tests/waouh-price-cache-db.mjs
+          deno check --no-config supabase/functions/_shared/waouh-price.ts
           deno test --node-modules-dir=none supabase/functions/_shared/waouh-need-domain-test.ts
           deno check --node-modules-dir=none supabase/functions/waouh-contact-enrich/index.ts
           deno test --node-modules-dir=none supabase/functions/_shared/waouh-internal-call-test.ts

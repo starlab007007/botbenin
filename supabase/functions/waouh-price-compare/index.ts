@@ -9,7 +9,7 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const { article_id, query, offered_price, city, category, brand, model, fast_mode } = await req.json();
+    const { article_id, query, offered_price, city, category, brand, model, fast_mode, currency } = await req.json();
     const sb = createClient(SUPABASE_URL, SERVICE_ROLE);
 
     let title = query || "produit";
@@ -17,15 +17,17 @@ Deno.serve(async (req) => {
     let qCity = city ?? null;
     let qCategory = category ?? null;
     let askedPrice = Number(offered_price) || null;
+    let askedCurrency=currency??'XOF';
 
     if (article_id) {
-      const { data: art } = await sb.from("waouh_articles").select("*").eq("id", article_id).maybeSingle();
+      const { data: art } = await sb.from("waouh_articles").select("*").eq("id", article_id).eq("status","active").maybeSingle();
+      if(!art)return new Response(JSON.stringify({ok:false,error:'article_unavailable'}),{status:404,headers:{...corsHeaders,'Content-Type':'application/json'}});
       if (art) {
         title = `${art.title}${art.brand ? " " + art.brand : ""}${art.model ? " " + art.model : ""}`.trim();
         q = `${art.title} ${art.brand || ""} ${art.model || ""}`.trim();
         qCity = qCity ?? art.city;
         qCategory = qCategory ?? art.category;
-        if (!askedPrice) askedPrice = Number(art.price) || null;
+        if (!askedPrice) {askedPrice = Number(art.price) || null;askedCurrency=art.currency;}
       }
     }
 
@@ -36,7 +38,7 @@ Deno.serve(async (req) => {
       category: qCategory,
       brand: brand ?? null,
       model: model ?? null,
-      askedPrice,
+      askedPrice,askedCurrency,
       fastMode: !!fast_mode,
     });
 

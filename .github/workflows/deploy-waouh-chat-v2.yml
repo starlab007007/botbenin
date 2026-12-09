@@ -47,6 +47,7 @@ on:
       - "supabase/functions/_shared/waouh-runtime-auth.ts"
       - "supabase/functions/_shared/agent-ai.ts"
       - "supabase/functions/_shared/waouh-price.ts"
+      - "supabase/functions/_shared/waouh-price-evidence.ts"
       - "supabase/functions/_shared/waouh-admin-contact-hub.ts"
       - "supabase/functions/waouh-admin-stats/**"
       - "supabase/functions/waouh-waha-sync-contacts/**"
@@ -433,6 +434,7 @@ jobs:
             waouh-radar-campaign-tick
             waouh-alerts-check
             waouh-price-compare
+            waouh-deal-room
             waouh-radar-wa-webhook
             waouh-stock-analyze
             waouh-bi-query

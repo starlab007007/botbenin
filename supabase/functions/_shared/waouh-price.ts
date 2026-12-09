@@ -5,26 +5,8 @@
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
 const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
 
-const FX_TO_FCFA: Record<string, number> = {
-  XOF: 1, FCFA: 1, CFA: 1,
-  EUR: 656, USD: 605, NGN: 0.4, GHS: 50, MAD: 60, GBP: 760,
-};
-
-const TARGET_DOMAINS = [
-  "jumia.com", "jumia.ci", "jumia.sn", "jumia.com.ng",
-  "coinafrique.com",
-  "jiji.ci", "jiji.ng", "jiji.com.gh",
-  "afrikrea.com", "expat.com", "facebook.com/marketplace",
-];
-
-export type PriceSample = {
-  price: number;
-  title?: string;
-  source: string;
-  url?: string;
-  city?: string;
-  layer: "unified" | "internal" | "radar" | "web";
-};
+import {allowedPriceSource, evidencePriceCacheKey, freshPriceEvidence, priceNeedMatches, quotedXofPrices, selectEvidencePrices, type EvidencePrice} from './waouh-price-evidence.ts';
+export type PriceSample = EvidencePrice;
 
 export type PriceCompareInput = {
   article_id?: string | null;
@@ -34,6 +16,7 @@ export type PriceCompareInput = {
   brand?: string | null;
   model?: string | null;
   askedPrice?: number | null;
+  askedCurrency?: string | null; // API amounts are XOF unless an explicit different currency is supplied.
   fastMode?: boolean; // skip web (Firecrawl) for inline chat list
 };
 
@@ -90,11 +73,20 @@ function stars(c: PriceCompareResult["confidence"]): string {
 
 // ----- Couches -----
 
+async function visiblePriceRows(sb:any,table:string,rows:any[]):Promise<any[]> {
+ if(!rows.length)return rows;
+ const {data,error}=await sb.from('waouh_data_records').select('source_record_id,source_deleted,admin_state').eq('source_table',table).in('source_record_id',rows.map(r=>String(r.id)));
+ if(error)throw new Error('price_source_visibility_unavailable');
+ const hidden=new Set((data||[]).filter((r:any)=>r.source_deleted===true||r.admin_state!=='active').map((r:any)=>String(r.source_record_id)));
+ return rows.filter(r=>!hidden.has(String(r.id)));
+}
+
+
 async function fetchUnified(sb: any, q: PriceCompareInput): Promise<PriceSample[]> {
   const terms = tokens(q.query);
   let qb = sb.from("waouh_unified_catalog")
-    .select("titre, prix_min, prix_max, ville, categorie, sous_categorie")
-    .eq("is_active", true)
+    .select("id,titre,prix_min,prix_max,devise,ville,categorie,sous_categorie,verified,last_seen_at,expires_at,raw_payload,promoted_article_id,type")
+    .eq("is_active", true).eq("verified", true).eq("type","offer")
     .not("prix_min", "is", null)
     .order("last_seen_at", { ascending: false, nullsFirst: false })
     .limit(40);
@@ -107,18 +99,15 @@ async function fetchUnified(sb: any, q: PriceCompareInput): Promise<PriceSample[
   }
   const { data, error } = await qb;
   if (error) { console.error("[price/unified]", error.message); return []; }
-  return (data || []).map((r: any) => {
-    const lo = Number(r.prix_min) || 0;
-    const hi = Number(r.prix_max) || lo;
-    const price = lo && hi ? Math.round((lo + hi) / 2) : (lo || hi);
-    return { price, title: r.titre, source: "Catalogue WAOUH", city: r.ville, layer: "unified" as const };
-  }).filter((s: PriceSample) => s.price > 0);
+  return (await visiblePriceRows(sb,'waouh_unified_catalog',data||[])).filter((r:any)=>r.type==='offer'&&r.devise==='XOF'&&r.raw_payload?.price_verified===true&&!r.raw_payload?.source_deleted&&freshPriceEvidence(r.last_seen_at,r.expires_at)&&priceNeedMatches(q,r.titre)).map((r:any)=>({
+    price:Number(r.prix_min),title:r.titre,source:'Catalogue WAOUH',city:r.ville,layer:'unified' as const,currency:'XOF' as const,observed_at:r.last_seen_at,expires_at:r.expires_at,evidence_kind:'source_quoted' as const,source_ref:r.promoted_article_id?'article:'+r.promoted_article_id:'catalog:'+r.id,
+  }));
 }
 
 async function fetchInternal(sb: any, q: PriceCompareInput): Promise<PriceSample[]> {
   const terms = tokens(q.query);
   let qb = sb.from("waouh_articles")
-    .select("id, title, price, city, category")
+    .select("id,title,price,currency,city,category,model,origin,created_at,updated_at,last_verified_at,expires_at,ai_attributes")
     .eq("status", "active")
     .not("price", "is", null)
     .order("created_at", { ascending: false })
@@ -132,8 +121,8 @@ async function fetchInternal(sb: any, q: PriceCompareInput): Promise<PriceSample
     return [];
   }
   const { data } = await qb;
-  return (data || []).filter((r: any) => r.price > 0).map((r: any) => ({
-    price: Number(r.price), title: r.title, source: "Annonces WAOUH", city: r.city, layer: "internal" as const,
+  return (await visiblePriceRows(sb,'waouh_articles',data||[])).filter((r:any)=>r.currency==='XOF'&&freshPriceEvidence(r.last_verified_at||r.updated_at||r.created_at,r.expires_at)&&priceNeedMatches(q,r.title,r.model)&&(['user','chat','partner'].includes(r.origin)||r.ai_attributes?.price_verified===true)).map((r:any)=>({
+    price:Number(r.price),title:r.title,source:'Annonces WAOUH',city:r.city,layer:'internal' as const,currency:'XOF' as const,observed_at:r.last_verified_at||r.updated_at||r.created_at,expires_at:r.expires_at,evidence_kind:'owner_declared' as const,source_ref:'article:'+r.id,
   }));
 }
 
@@ -141,17 +130,17 @@ async function fetchRadar(sb: any, q: PriceCompareInput): Promise<PriceSample[]>
   const terms = tokens(q.query, 3);
   if (!terms.length) return [];
   let qb = sb.from("waouh_radar_signals")
-    .select("raw_text, price, city, source_type")
+    .select("id,raw_text,price,city,source_type,captured_at,raw_payload,raw_url,status,promoted_article_id,intent")
     .not("price", "is", null)
-    .gte("captured_at", new Date(Date.now() - 60 * 86400 * 1000).toISOString())
+    .eq("intent","SELL")
+    .gte("captured_at", new Date(Date.now() - 7 * 86400 * 1000).toISOString())
     .order("captured_at", { ascending: false })
     .limit(30);
   if (q.city) qb = qb.ilike("city", q.city);
   qb = qb.or(terms.map((t) => `raw_text.ilike.%${t}%`).join(","));
   const { data } = await qb;
-  return (data || []).filter((r: any) => r.price > 0).map((r: any) => ({
-    price: Number(r.price), title: (r.raw_text || "").slice(0, 80),
-    source: `Radar WA · ${r.source_type || "groupe"}`, city: r.city, layer: "radar" as const,
+  return (await visiblePriceRows(sb,'waouh_radar_signals',data||[])).filter((r:any)=>r.intent==='SELL'&&!['deleted','expired','rejected','ignored','inactive','withdrawn'].includes(r.status)&&!r.raw_payload?.source_deleted&&freshPriceEvidence(r.captured_at)&&priceNeedMatches(q,r.raw_text)&&quotedXofPrices(r.raw_text,r.raw_payload?.currency==='XOF').includes(Number(r.price))).map((r:any)=>({
+    price:Number(r.price),title:String(r.raw_text||'').slice(0,120),source:'Radar WA',city:r.city,layer:'radar' as const,currency:'XOF' as const,observed_at:r.captured_at,evidence_kind:'source_quoted' as const,source_ref:r.promoted_article_id?'article:'+r.promoted_article_id:'radar:'+r.id,
   }));
 }
 
@@ -171,8 +160,7 @@ async function fetchWeb(query: string, city: string | null): Promise<PriceSample
     const j = await r.json();
     const items = (j?.data?.web || j?.web || j?.data || []) as any[];
     const filtered = items.filter((it: any) => {
-      const u = String(it.url || "").toLowerCase();
-      return TARGET_DOMAINS.some((d) => u.includes(d));
+      return allowedPriceSource(it.url);
     }).slice(0, 6);
     if (!filtered.length) return [];
     const compact = filtered.map((it: any, i: number) => ({
@@ -196,13 +184,15 @@ async function fetchWeb(query: string, city: string | null): Promise<PriceSample
     const out: PriceSample[] = [];
     for (const it of (parsed.items || []) as any[]) {
       if (!it.relevant || !it.price) continue;
-      const fx = FX_TO_FCFA[String(it.currency || "XOF").toUpperCase()] ?? 1;
-      const price = Math.round(Number(it.price) * fx);
+      if(String(it.currency||'').toUpperCase()!=='XOF')continue;
+      const price=Number(it.price);
       if (!Number.isFinite(price) || price < 100 || price > 50_000_000) continue;
       const src = filtered[it.i];
-      if (!src) continue;
+      if (!src || !priceNeedMatches({query,city},src.title)) continue;
+      const quoted=quotedXofPrices([src.title,src.description,src.snippet].filter(Boolean).join(' '));
+      if(!quoted.includes(price))continue;
       const domain = (() => { try { return new URL(src.url).hostname.replace(/^www\./, ""); } catch { return "web"; } })();
-      out.push({ price, title: src.title, source: domain, url: src.url, layer: "web" });
+      out.push({price,title:src.title,source:domain,url:src.url,layer:"web",currency:"XOF",observed_at:new Date().toISOString(),evidence_kind:"source_quoted"});
     }
     return out;
   } catch (e) {
@@ -221,34 +211,10 @@ async function aiVerdict(opts: {
   if (opts.askedPrice && opts.stats.median) {
     pct = Math.round(((opts.askedPrice - opts.stats.median) / opts.stats.median) * 100);
   }
-  const fallback = (() => {
-    if (pct == null) return "INCONNU";
-    if (pct < -15) return "AUBAINE";
-    if (pct > 15) return "ÉLEVÉ";
-    return "JUSTE";
-  })();
-  try {
-    const top = opts.samples.slice(0, 6)
-      .map((s) => `- ${s.source} · ${fmt(s.price)}${s.title ? " · " + s.title.slice(0, 50) : ""}`).join("\n");
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: (Deno.env.get("GEMINI_CHAT_MODEL") || "google/gemini-3.5-flash-lite"),
-        messages: [
-          { role: "system", content: 'Analyste marché Bénin. JSON: {"label":"JUSTE|ÉLEVÉ|AUBAINE|INCONNU","advice":"≤110 car, FR, factuel, mentionne marge négo si pertinente"}. Si confidence=low → prudence.' },
-          { role: "user", content: `Recherche: ${opts.query}\nVille: ${opts.city || "?"}\nPrix demandé: ${opts.askedPrice ?? "?"} FCFA\nStats: ${JSON.stringify(opts.stats)}\nConfidence: ${opts.confidence}\nComparables:\n${top}` },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
-    if (!r.ok) return { label: fallback, pct, advice: "" };
-    const j = await r.json();
-    const parsed = JSON.parse(j.choices?.[0]?.message?.content ?? "{}");
-    return { label: String(parsed.label || fallback).toUpperCase(), pct, advice: String(parsed.advice || "").slice(0, 140) };
-  } catch {
-    return { label: fallback, pct, advice: "" };
-  }
+  // A model must not manufacture a certainty label or a negotiation margin.
+  if(opts.stats.n<4||opts.confidence==='low'||pct==null)return {label:'INCONNU',pct,advice:'Échantillon limité : vérifier le prix, l’état et la disponibilité.'};
+  if(pct < -50 || pct > 100)return {label:'À VÉRIFIER',pct,advice:'Prix atypique par rapport aux comparables ; confirmation du vendeur nécessaire.'};
+  return {label:pct < -15?'AUBAINE':pct > 15?'ÉLEVÉ':'JUSTE',pct,advice:'Comparaison indicative de prix déclarés, sans preuve de transaction.'};
 }
 
 // ----- Format du bloc chat -----
@@ -277,7 +243,7 @@ function buildReplyBlock(opts: {
     `   ${i + 1}. ${s.source} · ${fmt(s.price)}${s.city ? " · " + s.city : ""}`
   ).join("\n");
   const askLine = askedPrice ? `\n💰 Prix proposé : *${fmt(askedPrice)}*` : "";
-  const verdictLine = askedPrice ? `\n🎯 Verdict : ${verdictEmoji} *${verdict.label}*${pctTxt} · ${stars(confidence)}` : `\n📈 Confiance : ${stars(confidence)}`;
+  const verdictLine = askedPrice ? `\n🎯 Verdict : ${verdictEmoji} *${verdict.label}*${pctTxt} · ${stars(confidence)}` : `\n📈 Échantillon indicatif : ${stars(confidence)}`;
   const adviceLine = verdict.advice ? `\n🧠 ${verdict.advice}` : "";
   const warn = low ? `\n⚠️ Données limitées (n=${stats.n}) — analyse indicative.` : "";
   return [
@@ -287,7 +253,7 @@ function buildReplyBlock(opts: {
     `📦 Fourchette p25–p75 : *${range}*`,
     `📈 Médiane : ${stats.median ? fmt(stats.median) : "?"} · Min ${stats.min ? fmt(stats.min) : "?"} · Max ${stats.max ? fmt(stats.max) : "?"}`,
     `🔎 ${stats.n} comparable${stats.n > 1 ? "s" : ""} analysé${stats.n > 1 ? "s" : ""} (${sourcesParts})`,
-    top3 ? `🏆 Top 3 :\n${top3}` : "",
+    top3 ? `Prix déclarés (jusqu’à 3) :\n${top3}` : "",
     `${verdictLine}${adviceLine}${warn}`,
   ].filter(Boolean).join("\n");
 }
@@ -296,16 +262,13 @@ function buildReplyBlock(opts: {
 
 export async function compareMarketPrice(sb: any, input: PriceCompareInput): Promise<PriceCompareResult> {
   const started = Date.now();
-  const cacheKey = `price_v3:${(input.query || "").slice(0, 80)}:${input.city || ""}:${input.category || ""}:${input.fastMode ? "f" : "x"}`.toLowerCase();
+  const asked=Number(input.askedPrice);
+  input={...input,askedPrice:(!input.askedCurrency||input.askedCurrency==='XOF')&&Number.isFinite(asked)&&asked>0?asked:null};
+  const cacheKey=await evidencePriceCacheKey(input as unknown as Record<string,unknown>);
   try {
     const { data: cached } = await sb.from("waouh_cache").select("value, expires_at").eq("cache_key", cacheKey).maybeSingle();
-    if (cached && new Date(cached.expires_at) > new Date()) {
+    if(cached&&new Date(cached.expires_at)>new Date()&&Array.isArray(cached.value?.samples)&&cached.value.stats?.n===cached.value.samples.length&&cached.value.samples.every((s:PriceSample)=>freshPriceEvidence(s.observed_at,s.expires_at))){
       const v = cached.value as PriceCompareResult;
-      // recompute verdict pct quickly if askedPrice changed
-      if (input.askedPrice && v.stats.median) {
-        const pct = Math.round(((input.askedPrice - v.stats.median) / v.stats.median) * 100);
-        v.verdict = { ...v.verdict, pct };
-      }
       return v;
     }
   } catch {}
@@ -317,9 +280,9 @@ export async function compareMarketPrice(sb: any, input: PriceCompareInput): Pro
     input.fastMode ? Promise.resolve([] as PriceSample[]) : fetchWeb(input.query, input.city ?? null).catch(() => [] as PriceSample[]),
   ]);
   const [unified, internal, radar, web] = layers;
-  const samples = [...unified, ...internal, ...radar, ...web];
+  const samples=selectEvidencePrices([...unified,...internal,...radar,...web]);
   const stats = aggregate(samples);
-  const counts = { unified: unified.length, internal: internal.length, radar: radar.length, web: web.length };
+  const counts={unified:samples.filter(s=>s.layer==='unified').length,internal:samples.filter(s=>s.layer==='internal').length,radar:samples.filter(s=>s.layer==='radar').length,web:samples.filter(s=>s.layer==='web').length};
   const confidence = computeConfidence(counts);
   const verdict = stats.n > 0
     ? await aiVerdict({ query: input.query, city: input.city ?? null, askedPrice: input.askedPrice ?? null, stats, confidence, samples })
@@ -345,7 +308,7 @@ export async function compareMarketPrice(sb: any, input: PriceCompareInput): Pro
       article_id: input.article_id ?? null,
       query: input.query, city: input.city ?? null, category: input.category ?? null,
       stats, sources: result.samples.map((s) => ({ source: s.source, price: s.price, url: s.url, title: s.title })),
-      confidence, n_internal: internal.length, n_radar: radar.length, n_web: web.length,
+      confidence, n_internal:counts.internal,n_radar:counts.radar,n_web:counts.web,
     });
   } catch {}
 
@@ -366,5 +329,5 @@ export function shortMarketLine(r: PriceCompareResult, askedPrice: number | null
     r.counts.radar ? `${r.counts.radar} radar` : "",
     r.counts.web ? `${r.counts.web} web` : "",
   ].filter(Boolean).join(" · ");
-  return `📊 Marché réel : ${range} (médiane ${r.stats.median ? fmt(r.stats.median) : "?"} · n=${r.stats.n} · ${srcs})${pct}${r.verdict.advice ? `\n🧠 ${r.verdict.advice}` : ""}`;
+  return `📊 Prix observés : ${range} (médiane ${r.stats.median ? fmt(r.stats.median) : "?"} · n=${r.stats.n} · ${srcs})${pct}${r.verdict.advice ? `\n🧠 ${r.verdict.advice}` : ""}`;
 }

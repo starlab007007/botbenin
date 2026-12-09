@@ -72,7 +72,7 @@ jobs:
       - name: Boot the production recipe emulator configuration
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # Pin the official stable runtime; use ANGLE to isolate the native GLES buffer failure.
+          # Pin the official stable runtime; retain the best observed configuration; native emulator exit remains unresolved.
           emulator-build: '16970787' # Android Emulator 37.3.10
           api-level: '35'
           target: google_apis
@@ -80,7 +80,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/android-emulator-runtime.sh
       - name: Preserve preflight diagnostics
@@ -245,7 +245,7 @@ jobs:
           SUPABASE_PROJECT_REF: mvynepqulhflxtyymtzs
           CAPTURE_SCREEN_VIDEO: ${{ inputs.capture_video && '1' || '0' }}
         with:
-          # Pin the official stable runtime; use ANGLE to isolate the native GLES buffer failure.
+          # Pin the official stable runtime; retain the best observed configuration; native emulator exit remains unresolved.
           emulator-build: '16970787' # Android Emulator 37.3.10
           api-level: ${{ github.event.inputs.api_level || '35' }}
           target: google_apis
@@ -253,7 +253,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/android-emulator-run.sh apk/waouh-android-x64.apk
 
