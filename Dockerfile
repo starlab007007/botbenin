@@ -16,8 +16,9 @@ RUN npm config set registry https://registry.npmjs.org/ && \
 # Copie du code source
 COPY . .
 
-# Build de l'application en mode production
-RUN npm run build
+# Build identity is passed explicitly; the minimal image does not contain Git.
+ARG GITHUB_SHA
+RUN GITHUB_SHA="$GITHUB_SHA" npm run build
 
 # Utilisation d'une image Nginx pour servir l'application
 FROM nginx:alpine

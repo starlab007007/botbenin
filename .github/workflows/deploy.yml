@@ -85,7 +85,7 @@ jobs:
             --memory 2g --pids-limit 256 --shm-size 256m \
             --tmpfs /tmp:uid=10001,gid=10001 --tmpfs /home/engines:uid=10001,gid=10001 \
             "waouh-engines-ci:$GITHUB_SHA" python -m unittest test_runtime -v
-          docker build --pull --label io.botbj.release=true --label org.opencontainers.image.revision="$GITHUB_SHA" -t "botbj-ci:$GITHUB_SHA" .
+          docker build --pull --build-arg GITHUB_SHA="$GITHUB_SHA" --label io.botbj.release=true --label org.opencontainers.image.revision="$GITHUB_SHA" -t "botbj-ci:$GITHUB_SHA" .
           docker run --rm --entrypoint nginx "botbj-ci:$GITHUB_SHA" -t
           docker run --rm --entrypoint sh "botbj-ci:$GITHUB_SHA" -c "grep -R -q 'avatar-premium-home' /usr/share/nginx/html/assets/js"
           docker save "botbj-ci:$GITHUB_SHA" "waouh-engines-ci:$GITHUB_SHA" | gzip -1 > botbj-image.tar.gz
