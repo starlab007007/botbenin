@@ -72,6 +72,8 @@ jobs:
       - name: Boot the production recipe emulator configuration
         uses: reactivecircus/android-emulator-runner@v2
         with:
+          # Pin the official previous stable runtime while investigating 37.3.10 exits.
+          emulator-build: '16740729' # Android Emulator 37.2.13
           api-level: '35'
           target: google_apis
           arch: x86_64
@@ -243,6 +245,8 @@ jobs:
           SUPABASE_PROJECT_REF: mvynepqulhflxtyymtzs
           CAPTURE_SCREEN_VIDEO: ${{ inputs.capture_video && '1' || '0' }}
         with:
+          # Pin the official previous stable runtime while investigating 37.3.10 exits.
+          emulator-build: '16740729' # Android Emulator 37.2.13
           api-level: ${{ github.event.inputs.api_level || '35' }}
           target: google_apis
           arch: x86_64
