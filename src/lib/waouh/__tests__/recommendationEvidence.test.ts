@@ -1,0 +1,7 @@
+import { it, expect } from 'vitest';
+import { briefRecommendation, type BriefRow } from '../chatMarketBrief';
+const now = Date.parse('2026-12-09T12:00:00Z');
+const row = (): BriefRow => ({result:{id:'a',index:1,title:'Samsung S25',observed_at:'2026-12-09T10:00:00Z',evidence:{price_verified:true,currency:'XOF'}},price:300000,vsMedianPct:0,inZone:true,withinBudget:true,reachable:true,delegateId:'external:a',match:'exact',rank:1});
+it('does not endorse an isolated unverified S25 price with no contact',()=>{const r=row(); r.price=3500;r.reachable=false;r.result.evidence={};expect(briefRecommendation(r,now)).toMatchObject({verified:false,label:'Offre à vérifier'});expect(briefRecommendation(r,now).priceLabel).toContain('prix à vérifier');});
+it('requires recent provenance, exact model, contact, currency and budget',()=>{expect(briefRecommendation(row(),now).verified).toBe(true);for(const patch of [{reachable:false},{match:'near'},{withinBudget:false},{vsMedianPct:-95}] as Partial<BriefRow>[]){expect(briefRecommendation({...row(),...patch},now).verified).toBe(false);}for(const observed_at of ['broken','2026-11-01','2027-01-01']){const r=row();r.result.observed_at=observed_at;expect(briefRecommendation(r,now).verified).toBe(false);}});
+it('does not present a maps listing as a verified product offer',()=>{const r=row();r.result.source_url='https://maps.google.com/?cid=123';expect(briefRecommendation(r,now)).toMatchObject({verified:false,label:'Piste commerciale à vérifier'});});

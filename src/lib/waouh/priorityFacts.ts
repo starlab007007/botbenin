@@ -15,7 +15,8 @@ export function priorityFacts(row:WaouhResultCard,kind?:GuidedKind,query?:string
  const journey=offerJourney(kind,resultKind(row));
  const price=briefPrice(row);
  const source=(()=>{try{return row.source_url?new URL(row.source_url).hostname.replace(/^www\./,''):row.source?sourceDisplayName(row.source):''}catch{return row.source?sourceDisplayName(row.source):''}})();
- const availability=txt('availability','stock_status','available_at','time_slot')||(raw.in_stock===true||e.in_stock===true?'En stock':raw.in_stock===false||e.in_stock===false?'Indisponible':'');
+ const rawAvailability=txt('availability','stock_status','available_at','time_slot')||(raw.in_stock===true||e.in_stock===true?'En stock':raw.in_stock===false||e.in_stock===false?'Indisponible':'');
+ const availability=({available:'Disponible',in_stock:'En stock',out_of_stock:'Indisponible',unavailable:'Indisponible'} as Record<string,string>)[rawAvailability]||rawAvailability;
  if(journey==='sale')return [fact('Budget acheteur',price===null?'':briefMoney(price)),fact('Quantité',txt('quantity','requested_quantity')),fact('Prix plancher',money('price_floor')),fact('Localisation',row.city)];
  if(journey==='opportunity')return [fact('Organisme',f.organization||txt('organization','organizer')),fact('Échéance',f.deadline===null?'':new Date(f.deadline).toLocaleDateString('fr-FR',{timeZone:'Africa/Porto-Novo'})),fact('Éligibilité',f.conditions||txt('eligibility')),fact('Dossier',txt('required_documents','application_documents','application_requirements'))];
  if(journey==='service')return [fact('Périmètre',f.scope||txt('scope')),fact('Créneau',f.availability||availability),fact('Frais de visite',f.visitTotal===null?money('visit_cost','diagnostic_fee'):briefMoney(f.visitTotal)),fact('Devis',money('total_cost','total_price')||(price===null?'':briefMoney(price))),fact('Garantie',f.warranty||txt('warranty','guarantee'))];

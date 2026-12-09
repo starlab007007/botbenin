@@ -139,14 +139,9 @@ async function countTokens(admin: any): Promise<number> {
 async function runTick(admin: any, limit: number) {
   const since = new Date(Date.now() - PUSH_MAX_AGE_MS).toISOString();
 
-  // Les notifications trop anciennes ne sont jamais poussées (reprise après une panne, par exemple).
-  const { error: expiryError } = await admin.from("waouh_notifications").update({ push_sent_at: new Date().toISOString() })
-    .is("push_sent_at", null).lt("sent_at", since);
-  if (expiryError) throw expiryError;
-
   const { data: pending, error } = await admin.from("waouh_notifications")
     .select("id,user_id,notification_type,payload,conversation_id,sent_at,read_at,channel")
-    .is("push_sent_at", null).gte("sent_at", since).order("sent_at", { ascending: true }).limit(limit);
+    .is("push_sent_at", null).or("delivery_status.is.null,delivery_status.in.(recorded,queued,delivered)").gte("sent_at", since).order("sent_at", { ascending: true }).limit(limit);
   if (error) throw error;
   if (!pending?.length) return { processed: 0, sent: 0 };
 

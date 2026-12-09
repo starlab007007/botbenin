@@ -196,7 +196,7 @@ export function WhatsAppFlutterParityBrick() {
   return (
     <BrickFrame
       title="WhatsApp IA"
-      subtitle="Même parcours que Flutter : sessions, QR, test, liaison bot et suivi WAHA."
+      subtitle="Connectez WhatsApp, associez votre agent et vérifiez les échanges."
       icon={Smartphone}
       action={
         <div className="flex flex-wrap gap-2">

@@ -38,7 +38,8 @@ describe("fenêtre de recherche du Chat", () => {
     const text = document.body.textContent || "";
     expect(text).toContain("Achat");
     expect(text).toContain("Analyse du marché");
-    expect(text).toContain("Le choix de Bot");
+    expect(text).toContain("Offre à vérifier");
+    expect(text).toContain("prix à vérifier");
     expect(text).toContain("Budget 300 000 F");
     expect(document.querySelector('[data-testid="cards"]')?.textContent).toBe("2 fiches");
     const delegates = document.querySelectorAll("[data-delegate]");

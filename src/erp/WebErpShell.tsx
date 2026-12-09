@@ -422,7 +422,7 @@ export const WebErpShell = ({ children, unreadChat = 0 }: WebErpShellProps) => {
               </Avatar>
               <span>
                 <strong>{displayName}</strong>
-                <small><CircleDot size={10} /> WAOUH actif</small>
+                <small><CircleDot size={10} /> Espace WAOUH</small>
               </span>
             </button>
           </div>

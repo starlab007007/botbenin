@@ -1,3 +1,4 @@
+import {effectiveStatus} from "../../../supabase/functions/_shared/waouh-guardian-policy";
 import {GuardianExternalCommerce,type ExternalCommerce} from "@/components/admin/GuardianExternalCommerce";
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Activity,ArrowUpRight,Check,Clock3,RefreshCw,ShieldCheck} from 'lucide-react';
@@ -16,7 +17,7 @@ export default function AdminGuardianPage(){
  useEffect(()=>{alive.current=true;void load();const t=setInterval(()=>void load(),30000);return()=>{alive.current=false;clearInterval(t);};},[load]);
  const configure=async(auto:boolean,minutes:number|null)=>{setSaving(true);try{const r=await supabase.functions.invoke('waouh-health-check',{body:{action:'guardian.configure',auto_repair:auto,maintenance_minutes:minutes},...({signal:AbortSignal.timeout(12000)} as object)});if(r.error||!r.data?.ok)throw Error('unavailable');await load();}catch{if(alive.current)setError('La modification n’a pas été confirmée. Réessayez.');}finally{if(alive.current)setSaving(false);}};
  const pending=data?.incidents.filter(i=>!i.resolved_at)||[];
- const components=(data?.components||[]).filter(c=>c.component!=='web_origin').map(c=>({...c,status:!c.last_seen_at||Date.now()-Date.parse(c.last_seen_at)>c.fresh_for_seconds*1000?'unknown':c.status}));
+ const components=(data?.components||[]).filter(c=>c.component!=='web_origin').map(c=>({...c,status:effectiveStatus(c)}));
  const groups=[...new Set(components.map(c=>c.component))].map(key=>components.filter(c=>c.component===key).sort((a,b)=>['down','degraded','unknown','paused','healthy'].indexOf(a.status)-['down','degraded','unknown','paused','healthy'].indexOf(b.status))[0]);
  const stale=groups.some(c=>c.status==='unknown')||Boolean(error),maintenance=Boolean(data?.settings.maintenance_until&&Date.parse(data.settings.maintenance_until)>Date.now()),ready=Boolean(data?.settings.activated_at);
  const title=!ready?'Initialisation des contrôles':pending.length?'Une attention est nécessaire':stale?'État à confirmer':'Votre plateforme est sous surveillance';
