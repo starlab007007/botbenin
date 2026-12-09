@@ -5,7 +5,8 @@ APK="$1"
 OUT="${OUT_DIR:-emulator-out}"
 mkdir -p "$OUT"
 bash scripts/android-emulator-runtime.sh || exit 1
-adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
+# Keep the normal Android launcher: disabling it causes a persistent FallbackHome loop
+# after process-stop recovery and makes the fixture differ from a real device.
 adb shell getprop ro.build.version.release > "$OUT/android-version.txt"
 adb shell getprop ro.product.cpu.abilist >> "$OUT/android-version.txt"
 # Capture vidéo facultative pour éviter de concurrencer uiautomator sur le runner.
