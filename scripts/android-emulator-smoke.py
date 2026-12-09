@@ -458,6 +458,15 @@ def finish():
     except (RuntimeError, subprocess.TimeoutExpired, OSError):
         log = ""
         logs_available = False
+    if not log:
+        # Diagnostic fallback only: a disconnected emulator still fails certification.
+        try:
+            with open(os.path.join(OUT, "logcat-live.txt"), "rb") as stream:
+                stream.seek(0, 2)
+                stream.seek(max(0, stream.tell() - 2_000_000))
+                log = stream.read().decode("utf-8", errors="replace")
+        except OSError:
+            pass
     with open(os.path.join(OUT, "logcat.txt"), "w") as f:
         f.write(log)
     lines_all = log.splitlines()

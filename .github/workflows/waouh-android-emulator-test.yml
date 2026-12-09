@@ -80,7 +80,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -show-kernel
           disable-animations: true
           script: bash scripts/android-emulator-runtime.sh
       - name: Preserve preflight diagnostics
@@ -253,7 +253,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -show-kernel
           disable-animations: true
           script: bash scripts/android-emulator-run.sh apk/waouh-android-x64.apk
 
