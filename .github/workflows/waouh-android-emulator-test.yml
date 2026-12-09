@@ -128,6 +128,27 @@ jobs:
           git checkout "$COMMIT" -- flutter_waouh_app
           echo "APK_COMMIT=$COMMIT" >> "$GITHUB_ENV"
 
+      - name: Restore the production Firebase configuration for QA
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          raw = os.environ.get('GOOGLE_SERVICES_JSON', '')
+          try:
+              data = json.loads(raw)
+          except (ValueError, TypeError):
+              raise SystemExit('Missing or invalid Firebase configuration: QA cannot certify push.')
+          clients = [c for c in data.get('client', []) if c.get('client_info', {}).get('android_client_info', {}).get('package_name') == 'bj.bot.waouhapp']
+          if not data.get('project_info', {}).get('project_id') or not any(c.get('client_info', {}).get('mobilesdk_app_id') and any(k.get('current_key') for k in c.get('api_key', [])) for c in clients):
+              raise SystemExit('Firebase configuration does not cover bj.bot.waouhapp.')
+          target = Path('flutter_waouh_app/android/app/google-services.json')
+          target.write_text(raw)
+          target.chmod(0o600)
+          print('Production Firebase configuration restored for the exact QA build; contents withheld.')
+          PY
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
