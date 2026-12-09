@@ -25,6 +25,13 @@ if [ ! -c /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
   echo "::error::Hosted runner has no accessible KVM device"
   exit 1
 fi
+# Hosted AMD guests can write MSRs absent from the nested KVM host. The
+# documented KVM compatibility flag avoids injecting a guest #GP for them.
+# This applies only to this disposable CI machine; retain the kernel logs.
+if [ -f /sys/module/kvm/parameters/ignore_msrs ]; then
+  echo Y | sudo tee /sys/module/kvm/parameters/ignore_msrs
+  grep -E '^(Y|1)$' /sys/module/kvm/parameters/ignore_msrs > "$OUT_DIR/kvm-msr-compatibility.txt"
+fi
 # libpulse.so.0 was missing in a prior production recipe.
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends libpulse0

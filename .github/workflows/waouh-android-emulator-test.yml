@@ -301,16 +301,29 @@ jobs:
           TEST_USER_ID: ${{ steps.account.outputs.user_id }}
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request
+          import json, os, time, urllib.error, urllib.request, uuid
+          def request(req):
+              for attempt in range(3):
+                  try:
+                      return urllib.request.urlopen(req, timeout=60)
+                  except urllib.error.HTTPError as e:
+                      if req.method == "DELETE" and e.code == 404:
+                          return None
+                      if e.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                          raise
+                      time.sleep(2 ** attempt)
+          uid = str(uuid.UUID(os.environ["TEST_USER_ID"]))
           ref = os.environ["SUPABASE_PROJECT_REF"]
           req = urllib.request.Request(f"https://api.supabase.com/v1/projects/{ref}/api-keys",
               headers={"Authorization": "Bearer " + os.environ["SUPABASE_ACCESS_TOKEN"]})
-          service = next(k["api_key"] for k in json.load(urllib.request.urlopen(req, timeout=60)) if k["name"] == "service_role")
+          service = next(k["api_key"] for k in json.load(request(req)) if k["name"] == "service_role")
           print("::add-mask::" + service)
-          req = urllib.request.Request(f"https://{ref}.supabase.co/auth/v1/admin/users/{os.environ['TEST_USER_ID']}", method="DELETE",
+          req = urllib.request.Request(f"https://{ref}.supabase.co/auth/v1/admin/users/{uid}", method="DELETE",
               headers={"Authorization": "Bearer " + service, "apikey": service})
           try:
-              urllib.request.urlopen(req, timeout=60); print("Compte de test supprimé")
+              response = request(req)
+              if response is not None: response.close()
+              print("Compte de test supprimé ou déjà absent")
           except Exception as e:
               print("::warning::Suppression du compte de test à refaire :", type(e).__name__)
           PY
