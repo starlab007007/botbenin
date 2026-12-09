@@ -213,7 +213,7 @@ export const useQualificationCampaigns = () => {
         .from('qualification_campaigns')
         .update({
           status: 'active',
-          launched_at: new Date().toISOString()
+          started_at: new Date().toISOString()
         })
         .eq('id', campaignId);
 

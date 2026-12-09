@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { BarChart3, MapPin, ShieldCheck, Sparkles, Trophy, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { WaouhResultCard } from "@/components/waouh/WaouhProductCard";
 import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
-import { briefMoney, type ChatMarketBrief, type BriefRow } from "@/lib/waouh/chatMarketBrief";
+import { briefMoney, briefRecommendation, type ChatMarketBrief, type BriefRow } from "@/lib/waouh/chatMarketBrief";
 import type { GuidedKind } from "@/lib/waouh/guidedAsk";
 import { offerJourney } from "@/lib/waouh/offerJourney";
 import { resultKind } from "@/lib/waouh/convergence";
@@ -56,6 +56,7 @@ export function WaouhChatMarketBrief({ brief, results, city, budget, kind, query
 }) {
   if (!brief.total) return null;
   const { pick, compare, delegable } = brief;
+  const recommendation = pick ? briefRecommendation(pick) : null;
   const journey = offerJourney(kind, pick ? resultKind(pick.result) : "");
   const commercial = journey === "purchase" && kind !== "trouver" && kind !== "demander" && results.every(row=>offerJourney(kind,resultKind(row))==="purchase");
   const comparableRows = compare.filter(row=>offerJourney(kind,resultKind(row.result))===journey);
@@ -96,14 +97,14 @@ export function WaouhChatMarketBrief({ brief, results, city, budget, kind, query
       <p className="wsl-advice"><Sparkles size={14} aria-hidden="true" /><span>{brief.advice}</span></p></details>}
 
       {pick && (
-        <article className="wsl-pick" aria-label="Le choix de Bot">
+        <article className="wsl-pick" aria-label={recommendation?.label}>
           <PremiumOfferGallery key={`${pick.result.id}:${pick.result.index}`} photos={Array.from(new Set((pick.result.photos ?? []).filter((p): p is string => typeof p === "string" && /^https?:\/\//i.test(p))))} title={pick.result.title} />
           <div className="wsl-pick-copy">
-            <span className="wsl-tag"><Trophy size={11} aria-hidden="true" />{pick.withinBudget === false ? 'Hors budget' : pick.match === 'near' || brief.exact === 0 ? 'Alternative à vérifier' : 'Le choix de Bot'}</span>
+            <span className="wsl-tag"><Trophy size={11} aria-hidden="true" />{recommendation?.label}</span>
             <h4>{pick.result.title}</h4>
             <span className="wsl-origin">{resultOriginText(pick.result)}</span>
-            <p className="wsl-pick-price">{journey === "opportunity" ? "Conditions à consulter" : pick.price === null ? "Prix à demander" : briefMoney(pick.price)}{pick.result.city ? <small> · {pick.result.city}</small> : null}</p>
-            <ul>{pick.match === 'exact' && <li>Correspond à la demande</li>}{pick.withinBudget === true && <li>Dans le budget</li>}{pick.inZone && <li>Dans votre zone</li>}{commercial && brief.priced >= 2 && pick.vsMedianPct !== null && Math.abs(pick.vsMedianPct) < 3 && <li>Prix médian annoncé</li>}{pick.reachable && <li>Contact possible</li>}</ul><WaouhPriorityFacts result={pick.result} kind={kind} query={query}/>
+            <p className="wsl-pick-price">{journey === "opportunity" ? "Conditions à consulter" : recommendation?.priceLabel}{pick.result.city ? <small> · {pick.result.city}</small> : null}</p>
+            <p role="status">{recommendation?.reason}</p><ul>{pick.match === 'exact' && <li>Correspond à la demande</li>}{pick.withinBudget === true && <li>Dans le budget</li>}{pick.inZone && <li>Dans votre zone</li>}{commercial && brief.priced >= 2 && pick.vsMedianPct !== null && Math.abs(pick.vsMedianPct) < 3 && <li>Prix médian annoncé</li>}{pick.reachable && <li>Contact possible</li>}</ul><WaouhPriorityFacts result={pick.result} kind={kind} query={query}/>
           </div>
         </article>
       )}

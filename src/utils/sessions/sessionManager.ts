@@ -73,44 +73,8 @@ export const validateBotForSession = async (botId: string): Promise<{ valid: boo
       p_bot_id: botId
     });
     
-    if (accessibilityError) {
-      const errorMsg = `Bot accessibility check failed: ${accessibilityError.message}`;
-      console.error('[sessionManager] Bot validation failed:', errorMsg);
-      
-      // Auto-repair attempt using corrected final functions
-      try {
-        console.log('[sessionManager] Attempting system repair with corrected final functions...');
-        await supabase.rpc('repair_system_final');
-        
-        // Retry after repair
-        const { data: retryAccessible, error: retryError } = await supabase.rpc('verify_bot_access_final', {
-          p_bot_id: botId
-        });
-          
-        if (!retryError && retryAccessible) {
-          console.log('[sessionManager] Bot recovered after repair with corrected final system');
-          return { valid: true };
-        } else {
-          return { valid: false, error: errorMsg };
-        }
-      } catch (repairError) {
-        console.warn('[sessionManager] System repair failed with corrected final functions:', repairError);
-        return { valid: false, error: errorMsg };
-      }
-    }
-    
-    if (!accessible) {
-      console.log('[sessionManager] Bot not accessible, attempting repair with corrected final system...');
-      try {
-        await supabase.rpc('repair_system_final');
-        console.log('[sessionManager] System repair completed with corrected final functions');
-        return { valid: true };
-      } catch (repairError) {
-        console.warn('[sessionManager] Repair failed with corrected final system:', repairError);
-        return { valid: false, error: `Bot ${botId} n'est pas accessible et ne peut être réparé` };
-      }
-    }
-    
+    if (accessibilityError) return {valid:false,error:'Vérification du bot indisponible. Réessayez.'};
+    if (!accessible) return {valid:false,error:'Ce bot est désactivé ou indisponible.'};
     console.log(`[sessionManager] Bot validated with corrected final system: ${botId}`);
     return { valid: true };
     

@@ -762,13 +762,9 @@ Deno.serve(async (req) => {
             });
             if (nexusMandateId || journey.mandate_id) {
               const mandateId = nexusMandateId || journey.mandate_id;
-              const { data: m } = await sb.from("waouh_avatar_mandates")
-                .select("replied_count").eq("id", mandateId).maybeSingle();
-              if (m) {
-                await sb.from("waouh_avatar_mandates").update({
-                  replied_count: Number(m.replied_count || 0) + 1,
-                  updated_at: replyAt,
-                }).eq("id", mandateId);
+              if(inboundMessageRef) {
+                const {error:receiptError}=await sb.rpc("waouh_record_mandate_reply",{p_mandate:mandateId,p_journey:journey.id,p_inbound_ref:String(inboundMessageRef)});
+                if(receiptError) throw receiptError;
               }
             }
             await sb.from("waouh_external_commerce_signals")

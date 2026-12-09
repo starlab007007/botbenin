@@ -23,16 +23,6 @@ export const initializeVisitorTracking = async (botId: string, entryPoint?: stri
     console.log(`[visitorTracking] Using corrected final system`);
     console.log(`[visitorTracking] Bot ID: ${botId}, Entry: ${entryPoint}`);
     
-    // Run system repair first to ensure accessibility
-    try {
-      const { data: repairResults, error: repairError } = await supabase.rpc('repair_system_final');
-      if (repairResults && repairResults.length > 0) {
-        console.log('[visitorTracking] System repair completed:', repairResults);
-      }
-    } catch (repairErr) {
-      console.warn('[visitorTracking] System repair failed, continuing:', repairErr);
-    }
-    
     // Validate bot with corrected final system
     const botValidation = await validateBotForSession(botId);
     if (!botValidation.valid) {

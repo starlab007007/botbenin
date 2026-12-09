@@ -76,7 +76,8 @@ export function effectiveStatus(
   c: { last_seen_at: string | null; fresh_for_seconds: number; status: string },
   now = Date.now(),
 ): string {
-  return !c.last_seen_at || !Number.isFinite(Date.parse(c.last_seen_at)) ||
+  return !c.last_seen_at || !Number.isFinite(c.fresh_for_seconds) || c.fresh_for_seconds <= 0 || !Number.isFinite(Date.parse(c.last_seen_at)) ||
+      Date.parse(c.last_seen_at) > now ||
       now - Date.parse(c.last_seen_at) > c.fresh_for_seconds * 1000
     ? "unknown"
     : c.status;

@@ -6,10 +6,17 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 
 class ZeroPushTests(unittest.TestCase):
-    def test_no_periodic_or_remote_triggers(self):
+    def test_read_only_schedule_never_deploys_or_pushes_code(self):
         for path in ('waouh-guardian.yml','guardian-resilience.yml'):
             body=(ROOT/'.github/workflows'/path).read_text()
-            self.assertIsNone(re.search(r'^\s*(schedule|repository_dispatch|workflow_run):',body,re.M),path)
+            self.assertIsNone(re.search(r'^\s*(repository_dispatch|workflow_run):',body,re.M),path)
+            if path == 'waouh-guardian.yml':
+                self.assertIn("if: github.event_name != 'schedule'",body)
+                self.assertIn("github.event_name == 'schedule' || needs.deploy.result == 'success'",body)
+                activation=body.split('Activate only after healthy baselines',1)[1]
+                self.assertIn("if: github.event_name != 'schedule'",activation)
+            else:
+                self.assertIsNone(re.search(r'^\s*schedule:',body,re.M))
             self.assertIn('contents: read',body)
             self.assertIsNone(re.search(r'\b(?:git\s+(?:commit|push)|gh\s+(?:pr|workflow|api))\b',body),path)
     def test_agent_only_fixed_docker_commands(self):

@@ -354,7 +354,7 @@ export default function ChatListScreen() {
               </Avatar>
               <div className="min-w-0 text-left">
                 <div className="truncate text-sm font-semibold leading-tight">Bonjour, {profile?.full_name ?? "WaouhApp"}</div>
-                <div className="text-[11px] text-slate-500 leading-tight truncate max-w-[210px]">WAOUH actif</div>
+                <div className="text-[11px] text-slate-500 leading-tight truncate max-w-[210px]">Espace WAOUH</div>
               </div>
             </button>
           )}

@@ -114,7 +114,7 @@ const routeContext = (pathname: string) => {
   if (pathname.startsWith('/app/chat')) {
     return {
       eyebrow: 'Centre opérationnel',
-      title: 'Chat Command Center',
+      title: 'Échanges WAOUH',
       description: 'Discussions, Statuts et Radar dans un espace de travail unifié.',
       prompt: 'Interroger WAOUH sur mes conversations et mes opportunités',
     };
@@ -204,7 +204,7 @@ const routeContext = (pathname: string) => {
     eyebrow: 'WaouhApp AI ERP',
     title: 'Pilotage intelligent',
     description: 'Un système unique pour gérer, analyser et décider.',
-    prompt: 'Ouvrir le Chat Command Center',
+    prompt: 'Ouvrir le Échanges WAOUH',
   };
 };
 
@@ -232,11 +232,14 @@ export const WebErpShell = ({ children, unreadChat = 0 }: WebErpShellProps) => {
   const { profile } = useMobileProfile();
   const { visibleKeys } = useFrontendModules();
   // Sous 1440 px la barre latérale démarre repliée en rail d'icônes (même contenu, plus de place pour le travail).
+  const [showTools, setShowTools] = useState(false);
   const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1440);
 
   const visibleNavigationSections = useMemo(
-    () => filterNavigationSectionsByVisibility(navigationSections, visibleKeys),
-    [visibleKeys],
+    () => filterNavigationSectionsByVisibility(navigationSections, visibleKeys)
+      .map(section=>({...section,items:section.items.filter(item=>showTools || ['chat','nexus','missions'].includes(item.key) || item.to.split('?')[0]===location.pathname)}))
+      .filter(section=>section.items.length>0),
+    [visibleKeys, showTools, location.pathname],
   );
 
   const activeBrick = useMemo(
@@ -282,7 +285,7 @@ export const WebErpShell = ({ children, unreadChat = 0 }: WebErpShellProps) => {
 
   return (
     <div className={cn('waouh-app waouh-erp-shell', collapsed && 'waouh-erp-shell--collapsed')}>
-      <aside className="waouh-erp-sidebar" aria-label="Navigation WaouhApp AI ERP">
+      <aside className="waouh-erp-sidebar" aria-label="Navigation WAOUH">
         <div className="waouh-erp-brand">
           <div className="waouh-erp-brand__mark" aria-hidden="true">W</div>
           {!collapsed && (
@@ -342,6 +345,9 @@ export const WebErpShell = ({ children, unreadChat = 0 }: WebErpShellProps) => {
               })}
             </div>
           ))}
+          <button type="button" className="waouh-erp-nav__item" aria-expanded={showTools} aria-label={showTools ? 'Réduire les outils professionnels' : 'Afficher les outils professionnels'} onClick={()=>setShowTools(value=>!value)} title="Outils professionnels">
+            <span className="waouh-erp-nav__icon"><ChevronRight size={19}/></span>{!collapsed && <span>{showTools ? 'Réduire les outils' : 'Outils professionnels'}</span>}
+          </button>
         </nav>
 
 
@@ -422,7 +428,7 @@ export const WebErpShell = ({ children, unreadChat = 0 }: WebErpShellProps) => {
               </Avatar>
               <span>
                 <strong>{displayName}</strong>
-                <small><CircleDot size={10} /> WAOUH actif</small>
+                <small><CircleDot size={10} /> Espace WAOUH</small>
               </span>
             </button>
           </div>

@@ -271,7 +271,13 @@ async function testRoot(viewport) {
   if (state.overflowX) fail(`${viewport.name}: horizontal overflow on root (${state.scrollWidth} > ${state.width})`);
 
   if (viewport.width >= 1180) {
-    for (const label of ["Chat Command Center", "Radar", "WhatsApp IA", "Diffusion", "Avatar", "Missions & veille"]) {
+    for (const label of ["Échanges WAOUH", "Recherche guidée", "Missions & veille"]) {
+      if (!state.text.includes(label)) fail(`desktop: primary navigation missing ${label}`);
+    }
+    if (!await clickExact("Outils professionnels")) fail("desktop: professional tools cannot be expanded");
+    await sleep(150);
+    state.text = await evaluate('document.body.innerText');
+    for (const label of ["Échanges WAOUH", "Radar", "WhatsApp IA", "Diffusion", "Avatar", "Missions & veille"]) {
       if (!state.text.includes(label)) fail(`desktop: sidebar missing ${label}`);
     }
   } else {
@@ -377,7 +383,7 @@ async function testRoot(viewport) {
 async function testDesktopSidebar(viewport) {
   if (viewport.width < 1180) return;
   const expected = [
-    ["Chat Command Center", "/app/chat", false],
+    ["Échanges WAOUH", "/app/chat", false],
     ["Recherche guidée", "/app/nexus", false],
     ["Radar", "/app/radar-map", false],
     ["WhatsApp IA", "/app/whatsapp", true],
@@ -397,6 +403,8 @@ async function testDesktopSidebar(viewport) {
   for (const [label, expectedPath, authProtected] of expected) {
     console.log(`WAOUH responsive smoke: ${viewport.name} sidebar -> ${label}`);
     await navigate("http://127.0.0.1:4173/", viewport);
+    if (!await clickExact("Outils professionnels")) fail("desktop: professional tools cannot be expanded");
+    await sleep(150);
     const clicked = await clickExact(label);
     if (!clicked) fail(`desktop: sidebar item ${label} is not clickable`);
     await sleep(350);

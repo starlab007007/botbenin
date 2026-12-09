@@ -229,3 +229,21 @@ export function chatMarketBrief(results: WaouhResultCard[], ctx: { city?: string
     delegable: ranked.filter((r) => !!r.delegateId && r.withinBudget !== false && mission !== "opportunity" && missionEntity(offer(r.result)) !== "announcement"),
   };
 }
+
+/** A ranking is not verification. Missing provenance must remain visible to the user. */
+export function briefRecommendation(row: BriefRow, now = Date.now()): { verified: boolean; label: string; priceLabel: string; reason: string } {
+  const e = row.result.evidence ?? {};
+  const observed = Date.parse(String(row.result.observed_at ?? e.observed_at ?? ''));
+  const fresh = Number.isFinite(observed) && observed <= now && now - observed <= 7 * 86400000;
+  const currency = String(e.currency ?? e.devise ?? '').toUpperCase();
+  const priceVerified = e.price_verified === true && ['XOF', 'FCFA', 'F CFA'].includes(currency);
+  const outlier = row.vsMedianPct !== null && (row.vsMedianPct < -50 || row.vsMedianPct > 200);
+  const place = /(?:maps\.google|google\.[^/]+\/maps)/i.test(row.result.source_url ?? '');
+  const verified = row.match === 'exact' && row.reachable && fresh && !place && !outlier && row.price !== null && priceVerified && row.withinBudget !== false;
+  return {
+    verified,
+    label: verified ? 'Le choix de Bot' : place ? 'Piste commerciale à vérifier' : 'Offre à vérifier',
+    priceLabel: row.price === null ? 'Prix à demander' : priceVerified && !outlier ? briefMoney(row.price) : `${briefMoney(row.price)} · prix à vérifier`,
+    reason: !row.reachable ? 'Contact du vendeur à confirmer' : !fresh ? 'Date de disponibilité à confirmer' : !priceVerified || outlier ? 'Montant et devise à vérifier auprès de la source' : place ? 'Une fiche de lieu ne confirme pas le stock' : row.match !== 'exact' ? 'Correspondance du modèle à confirmer' : row.withinBudget === false ? 'Offre hors budget' : 'Source récente, prix vérifié et contact possible',
+  };
+}

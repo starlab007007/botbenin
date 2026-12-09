@@ -68,7 +68,7 @@ export function WaouhSmartSale({initial={},onPublished,onConnect,beforePublish,p
   if(!user){onConnect?.();return;}
   if(beforePublish?.()===false)return;
   if(published.current){openPublished();return;}
-  setAttempted(true);if(!ready)return;
+  setAttempted(true);if(!ready){setNotice(!draft.condition?'Précisez l’état du produit avant de publier.':!draft.price?'Précisez le prix souhaité.':!draft.city.trim()?'Précisez la ville.':'Complétez le produit avant de publier.');return;}
   submitLock.current=true;
   setPublishing(true);setAnalyzing(false);setNotice('');generation.current++;
   try{const result=await publishSale(user.id,{...draft});if(alive.current&&ownerRef.current===user.id){published.current=result;setSaved(true);setDraft(result.draft);openPublished();}}

@@ -87,15 +87,15 @@ async function sendFcm(sa: ServiceAccount, token: string, msg: { title: string; 
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (res.ok) return "ok" as const;
+  if (res.ok) { const body = await res.json().catch(() => ({})); return {status:"accepted",id: typeof body.name === "string" ? body.name : null} as const; }
   const err = await res.json().catch(() => ({}));
   const status = String(err?.error?.status || "");
   const details = Array.isArray(err?.error?.details) ? err.error.details : [];
   if (details.some((detail: { errorCode?: string }) => detail?.errorCode === "UNREGISTERED")) {
-    return "invalid" as const;
+    return {status:"invalid",id:null} as const;
   }
   console.warn("[push] fcm send failed", res.status, status);
-  return "error" as const;
+  return {status:res.status >= 500 || res.status === 429 ? "failed" : "rejected",id:null} as const;
 }
 
 // ───────── Contenu ─────────
@@ -139,14 +139,14 @@ async function countTokens(admin: any): Promise<number> {
 async function runTick(admin: any, limit: number) {
   const since = new Date(Date.now() - PUSH_MAX_AGE_MS).toISOString();
 
-  // Les notifications trop anciennes ne sont jamais poussées (reprise après une panne, par exemple).
-  const { error: expiryError } = await admin.from("waouh_notifications").update({ push_sent_at: new Date().toISOString() })
-    .is("push_sent_at", null).lt("sent_at", since);
-  if (expiryError) throw expiryError;
-
+  // A worker crash after a provider call is ambiguous: never replay it silently.
+  const {error: leaseError} = await admin.from("waouh_push_deliveries").update({status:"unknown",last_error:"worker_lease_expired",updated_at:new Date().toISOString()}).eq("status","sending").lt("lease_until",new Date().toISOString());
+  if(leaseError) throw leaseError;
+  const {error: expiryError} = await admin.from("waouh_notifications").update({push_completed_at:new Date().toISOString()}).is("push_completed_at",null).lt("sent_at",since);
+  if(expiryError) throw expiryError;
   const { data: pending, error } = await admin.from("waouh_notifications")
     .select("id,user_id,notification_type,payload,conversation_id,sent_at,read_at,channel")
-    .is("push_sent_at", null).gte("sent_at", since).order("sent_at", { ascending: true }).limit(limit);
+    .is("push_completed_at", null).is("read_at",null).or("delivery_status.is.null,delivery_status.in.(recorded,queued,delivered)").gte("sent_at", since).order("sent_at", { ascending: true }).limit(limit);
   if (error) throw error;
   if (!pending?.length) return { processed: 0, sent: 0 };
 
@@ -160,12 +160,12 @@ async function runTick(admin: any, limit: number) {
   const authIds = [...new Set(authOf.values())];
   if (!authIds.length) return { processed: 0, sent: 0 };
 
-  const { data: tokens, error: tokensError } = await admin.from("device_tokens").select("user_id,fcm_token").in("user_id", authIds);
+  const { data: tokens, error: tokensError } = await admin.from("device_tokens").select("id,user_id,fcm_token").in("user_id", authIds);
   if (tokensError) throw tokensError;
-  const tokensByAuth = new Map<string, string[]>();
+  const tokensByAuth = new Map<string, any[]>();
   for (const t of tokens || []) {
     const list = tokensByAuth.get(t.user_id) || [];
-    list.push(t.fcm_token);
+    list.push(t);
     tokensByAuth.set(t.user_id, list);
   }
 
@@ -173,35 +173,42 @@ async function runTick(admin: any, limit: number) {
   // le prochain tick peut reprendre les notifications encore récentes.
   if (tokensByAuth.size) await accessToken(sa);
 
-  // Réservation atomique entre les ticks concurrents.
-  const ids = pending.map((n: any) => n.id);
-  const { data: claimed, error: claimError } = await admin.from("waouh_notifications")
-    .update({ push_sent_at: new Date().toISOString() }).in("id", ids).is("push_sent_at", null).select("id,read_at");
-  if (claimError) throw claimError;
-  const claimedIds = new Set((claimed || []).map((r: any) => r.id));
-  const unreadIds = new Set((claimed || []).filter((r: any) => !r.read_at).map((r: any) => r.id));
-  const rows = pending.filter((n: any) => unreadIds.has(n.id));
-
   let sent = 0;
-  for (const n of rows) {
+  for (const n of pending) {
     const authId = authOf.get(n.user_id);
     const list = authId ? tokensByAuth.get(authId) || [] : [];
-    if (!list.length) continue;
+    if (!list.length) continue; // No device is not a successful push.
     const c = pushContent(n);
-    const data: Record<string, string> = { route: c.route, notification_id: String(n.id), type: String(n.notification_type || "") };
-    const pj = n.payload?.journey_id;
-    if (pj) data.journey_id = String(pj);
-    for (const token of list) {
-      try {
-        const r = await sendFcm(sa, token, { title: c.title, body: c.body, data });
-        if (r === "ok") sent++;
-        else if (r === "invalid") await admin.from("device_tokens").delete().eq("user_id", authId).eq("fcm_token", token);
-      } catch (e) {
-        console.warn("[push] send error", String((e as Error)?.message || e));
+    const data: Record<string,string> = {route:c.route,notification_id:String(n.id),type:String(n.notification_type||"")};
+    if(n.payload?.journey_id) data.journey_id=String(n.payload.journey_id);
+    for(const device of list) {
+      const {data:claimed,error:claimError}=await admin.rpc("waouh_claim_push",{p_notification:n.id,p_device:device.id});
+      if(claimError) throw claimError;
+      if(!claimed) continue;
+      let result: {status:string;id:string|null};
+      try { result=await sendFcm(sa,device.fcm_token,{title:c.title,body:c.body,data}); }
+      catch { result={status:"unknown",id:null}; } // Timeout may have reached FCM.
+      const now=new Date().toISOString();
+      const {error:writeError}=await admin.from("waouh_push_deliveries").update({status:result.status,provider_message_id:result.id,accepted_at:result.status==="accepted"?now:null,lease_until:null,next_attempt_at:result.status==="failed"?new Date(Date.now()+30000).toISOString():null,last_error:result.status==="accepted"?null:result.status,updated_at:now}).eq("notification_id",n.id).eq("device_token_id",device.id).eq("status","sending");
+      if(writeError) throw writeError;
+      if(result.status==="accepted") {
+        sent++;
+        const {error:sentError}=await admin.from("waouh_notifications").update({push_sent_at:now}).eq("id",n.id).is("push_sent_at",null);
+        if(sentError) throw sentError;
+      }
+      if(result.status==="invalid") {
+        const {error:tokenError}=await admin.from("device_tokens").delete().eq("id",device.id).eq("fcm_token",device.fcm_token);
+        if(tokenError) throw tokenError;
       }
     }
+    const {data:states,error:stateError}=await admin.from("waouh_push_deliveries").select("device_token_id,status,attempts").eq("notification_id",n.id);
+    if(stateError) throw stateError;
+    if(list.every(device=>states?.some((d:any)=>d.device_token_id===device.id && (['accepted','invalid','unknown','rejected'].includes(d.status) || d.status==='failed' && d.attempts>=3)))) {
+      const {error:doneError}=await admin.from("waouh_notifications").update({push_completed_at:new Date().toISOString()}).eq("id",n.id);
+      if(doneError) throw doneError;
+    }
   }
-  return { processed: claimedIds.size, sent };
+  return {processed:pending.length,sent};
 }
 
 Deno.serve(async (req) => {

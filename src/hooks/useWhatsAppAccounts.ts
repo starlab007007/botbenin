@@ -328,11 +328,16 @@ const deleteSession = async (sessionName: string) => {
     }
   };
 
-  const updateBotLink = async (linkId: string, updates: Partial<BotLink>) => {
+  const updateBotLink = async (linkId: string, updates: Partial<Pick<BotLink, 'is_active' | 'auto_response_enabled' | 'welcome_message' | 'response_delay_seconds'>>) => {
     try {
       const { error } = await supabase
         .from('whatsapp_bot_links')
-        .update(updates)
+        .update({
+          ...(updates.is_active !== undefined ? {is_active:updates.is_active} : {}),
+          ...(updates.auto_response_enabled !== undefined ? {auto_response_enabled:updates.auto_response_enabled} : {}),
+          ...(updates.welcome_message !== undefined ? {welcome_message:updates.welcome_message} : {}),
+          ...(updates.response_delay_seconds !== undefined ? {response_delay_seconds:updates.response_delay_seconds} : {}),
+        })
         .eq('id', linkId);
 
       if (error) throw error;

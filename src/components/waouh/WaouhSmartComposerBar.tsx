@@ -27,7 +27,7 @@ function prompts(mode: WaouhMuseMode, phase: WaouhMusePhase, resultCount: number
   }
   if (resultCount > 0 && mode === "buyer") {
     return [
-      { label: "Comparer les 3 meilleurs", value: "Compare les trois meilleures options sur prix, confiance, distance et contact.", icon: Search },
+      { label: "Comparer les offres disponibles", value: "Compare les offres disponibles sur prix, confiance, distance et contact.", icon: Search },
       { label: "Préparer une négociation", value: "Prépare une stratégie de négociation pour la meilleure offre, sans envoyer de message.", icon: Handshake },
       { label: "Continuer à chercher", value: "Continue à chercher de meilleures offres pour ce besoin.", icon: Sparkles },
     ];

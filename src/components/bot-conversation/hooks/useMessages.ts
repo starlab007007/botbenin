@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { getChatHistory } from "@/services/chat";
 import { Bot, BotSession, Message } from '../types';
 
 // Helper to map raw Supabase message to our Message type
@@ -13,10 +13,6 @@ function mapRawToMessage(raw: any): Message {
   };
 }
 
-/**
- * FIX: Avoid deep type recursion error by fully disabling type inference from Supabase response.
- * Never let TypeScript attempt to infer types from the SDK: always cast all fetch results as `any`.
- */
 export const useMessages = (
   selectedBot: Bot | null,
   selectedSession: BotSession | null
@@ -32,22 +28,8 @@ export const useMessages = (
     setLoadingMessages(true);
 
     const fetchMessages = async () => {
-      // CAST THE RESULT PROMISE TO ANY FIRST!
-      // This stops TypeScript from ever recursing through SDK types.
-
-      // @ts-expect-error - forcibly disable type inference on this line
-      const result: any = await supabase
-        .from("chat_messages")
-        .select("id, message_content, created_at, message_type")
-        .eq("bot_id", selectedBot.id)
-        .eq("session_token", selectedSession.session_token)
-        .order("created_at", { ascending: true })
-        .limit(100);
-
-      // De-structure only after casting to any
-      const data = result.data ?? [];
-      const error = result.error;
-
+      const data = await getChatHistory(selectedBot.id, selectedSession.session_token).then(rows => rows.map((row: any) => ({...row, id:row.message_id ?? row.id, created_at:row.message_timestamp ?? row.created_at}))).catch(() => null);
+      const error = data === null;
       if (error) {
         console.error("[BotConversationControl] Erreur récupération messages session :", error);
         setMessages([]);
