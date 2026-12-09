@@ -8,7 +8,7 @@ create table device_tokens(id uuid primary key,user_id uuid);
 create table waouh_notifications(id uuid primary key,user_id uuid,sent_at timestamptz default now(),read_at timestamptz,delivery_status text,push_sent_at timestamptz);
 create function waouh_room_guest_actor() returns uuid language sql as $$select null::uuid$$;
 grant select on waouh_notifications,waouh_users,device_tokens to service_role;`);
-await db.exec(await readFile('supabase/migrations/20261209120726_push_delivery_evidence.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261209121301_push_delivery_evidence.sql','utf8'));
 const user=crypto.randomUUID(),auth=crypto.randomUUID(),device=crypto.randomUUID(),other=crypto.randomUUID(),n=crypto.randomUUID();
 await db.query('insert into waouh_users values ($1,$2)',[user,auth]);
 await db.query('insert into device_tokens values ($1,$2),($3,$4)',[device,auth,other,crypto.randomUUID()]);

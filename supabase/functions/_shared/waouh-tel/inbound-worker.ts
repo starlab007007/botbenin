@@ -214,7 +214,7 @@ async function captureOpportunityReply(
           reply_preview: replyPreview,
           fabric_id: contactEvent.fabric_id ?? journey.fabric_id ?? null,
           journey_id: journey.id,
-          mandate_id: mandateId,
+          mandate_id: replyMandate,
           workflow_state: journey.thread_id ? "negotiating" : "contact_ready",
           contactability_level: "C5",
           readiness_level: "R5",

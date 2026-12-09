@@ -116,7 +116,7 @@ if (tabs.includes("label: 'WhatsApp IA'") || tabs.includes("label: 'Diffusion'")
 }
 
 for (const label of [
-  "Chat Command Center",
+  "Échanges WAOUH",
   "Recherche guidée",
   "Radar",
   "WhatsApp IA",
@@ -139,7 +139,7 @@ for (const label of [
 }
 
 const canonicalDesktopRoutes = [
-  ["Chat Command Center", "/app/chat"],
+  ["Échanges WAOUH", "/app/chat"],
   ["Recherche guidée", "/app/nexus"],
   ["Radar", "/app/radar-map"],
   ["WhatsApp IA", "/app/whatsapp"],
@@ -158,10 +158,10 @@ const canonicalDesktopRoutes = [
 for (const [label, route] of canonicalDesktopRoutes) {
   const literal = `label: '${label}', to: '${route}'`;
   const chatViaConstant =
-    label === "Chat Command Center" &&
+    label === "Échanges WAOUH" &&
     route === "/app/chat" &&
     sidebar.includes("const CHAT_PATH = '/app/chat';") &&
-    sidebar.includes("label: 'Chat Command Center', to: CHAT_PATH");
+    sidebar.includes("label: 'Échanges WAOUH', to: CHAT_PATH");
   if (!sidebar.includes(literal) && !chatViaConstant) {
     fail(`Desktop canonical route mismatch: ${label} -> ${route}`);
   }

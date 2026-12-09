@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/postbuild-privatia.mjs",
+    "build": "node scripts/write-waouh-build-manifest.mjs && vite build && node scripts/postbuild-privatia.mjs",
     "build:dev": "vite build --mode development",
     "build:mobile": "MOBILE_BUILD=1 vite build",
     "cap:build": "npm run build:mobile && npx cap sync android",

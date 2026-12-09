@@ -34,3 +34,6 @@ __noop__
 # GUARDIAN credentials and local bytecode
 guardian-config.json
 __pycache__/
+
+# Generated from the actual build commit.
+/public/waouh-build-manifest.json

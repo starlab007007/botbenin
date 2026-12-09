@@ -2044,17 +2044,12 @@ Deno.serve(async (req: Request) => {
             }
           }
 
-          if (mandateId) {
-            const { data: mandate } = await sb.from("waouh_avatar_mandates")
-              .select("replied_count,qualified_count")
-              .eq("id", mandateId)
-              .maybeSingle();
-            if (mandate) {
-              await sb.from("waouh_avatar_mandates").update({
-                replied_count: Number(mandate.replied_count || 0) + 1,
-                qualified_count: Number(mandate.qualified_count || 0) + (decision === "approved" ? 1 : 0),
-                updated_at: now,
-              }).eq("id", mandateId);
+          if (mandateId && journeyId) {
+            const receipt=await sb.rpc("waouh_record_mandate_reply",{p_mandate:mandateId,p_journey:journeyId,p_inbound_ref:`approval:${approvalId}`});
+            if(receipt.error)throw new ApiError(500,"mandate_reply_receipt_failed");
+            if(decision==='approved') {
+              const qualified=await sb.rpc("waouh_record_mandate_qualification",{p_mandate:mandateId,p_journey:journeyId,p_approval:approvalId});
+              if(qualified.error)throw new ApiError(500,"mandate_qualification_receipt_failed");
             }
           }
         }

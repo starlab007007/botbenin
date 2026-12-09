@@ -13,7 +13,7 @@ create function get_unified_chat_history(p_bot_id uuid,p_session_token text defa
 create function get_admin_dashboard_stats() returns table(secret integer) language sql security definer as $$select 42;\n$$;
 create function get_bot_detailed_history(bot_uuid uuid,owner_uuid uuid,limit_count int default 100,offset_count int default 0) returns table(secret text) language sql security definer as $$select 'private'::text$$;
 create function mark_all_notifications_read(p_user_id uuid) returns integer language plpgsql security definer as $$BEGIN RETURN 1; END;$$;`);
-await db.exec(await readFile('supabase/migrations/20261209120922_rpc_access_hardening.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261209121430_rpc_access_hardening.sql','utf8'));
 const owner='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002',bot=crypto.randomUUID(),oid=crypto.randomUUID(),token='anon_'+crypto.randomUUID();
 await db.query('insert into bot_owners values($1,$2)',[oid,owner]);await db.query('insert into bots values($1,$2)',[bot,oid]);await db.query('insert into anonymous_visitor_sessions values($1,$2,true,now())',[bot,token]);
 const login=async(role,uid='')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role',$2,false)",[uid,role]);await db.exec('set role '+role);};
