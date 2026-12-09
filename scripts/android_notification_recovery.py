@@ -82,6 +82,8 @@ delete from public.waouh_deal_room_links where id in(select id from qa_rooms) an
 delete from public.waouh_convergence_events where mission_id in(select mission_id from qa_rooms);
 delete from public.waouh_convergence_pool_members where mission_id in(select mission_id from qa_rooms);
 delete from public.waouh_convergence_missions where id in(select mission_id from qa_rooms) and owner_id='{uid}';
+-- The fixture's idempotency receipt outlives the deleted room and references its QA actor.
+delete from public.waouh_room_requests where actor_id='{uid}';
 """))
 
 if __name__ == "__main__":
