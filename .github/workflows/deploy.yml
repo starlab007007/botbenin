@@ -87,6 +87,7 @@ jobs:
             "waouh-engines-ci:$GITHUB_SHA" python -m unittest test_runtime -v
           docker build --pull --build-arg GITHUB_SHA="$GITHUB_SHA" --label io.botbj.release=true --label org.opencontainers.image.revision="$GITHUB_SHA" -t "botbj-ci:$GITHUB_SHA" .
           docker run --rm --entrypoint nginx "botbj-ci:$GITHUB_SHA" -t
+          docker run --rm --entrypoint cat "botbj-ci:$GITHUB_SHA" /usr/share/nginx/html/waouh-build-manifest.json | python3 -c 'import json,os,sys; assert json.load(sys.stdin)["source_sha"] == os.environ["GITHUB_SHA"], "Wrong Docker source identity"'
           docker run --rm --entrypoint sh "botbj-ci:$GITHUB_SHA" -c "grep -R -q 'avatar-premium-home' /usr/share/nginx/html/assets/js"
           docker save "botbj-ci:$GITHUB_SHA" "waouh-engines-ci:$GITHUB_SHA" | gzip -1 > botbj-image.tar.gz
           sha256sum botbj-image.tar.gz > botbj-image.tar.gz.sha256
