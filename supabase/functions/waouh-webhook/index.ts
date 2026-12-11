@@ -1568,9 +1568,7 @@ Deno.serve(async (req) => {
           if (cmp && (cmp as any).replyBlock) marketBlock = (cmp as any).replyBlock;
         } catch (e) { console.error("[SELL price-compare]", e); }
         if (!marketBlock) {
-          const min = product.market_price_min || finalPrice * 0.8;
-          const max = product.market_price_max || finalPrice * 1.2;
-          marketBlock = `📊 *Prix marché estimé*\n• Bas : ${fmt(min)}\n• Haut : ${fmt(max)}\n⚠️ Comparables limités — estimation indicative.`;
+          marketBlock = "📊 Comparaison de prix indisponible pour cette annonce.";
         }
         reply = !art?.id
           ? "Votre annonce n’a pas pu être publiée. Réessayez dans un instant."
@@ -1664,12 +1662,26 @@ Deno.serve(async (req) => {
       // Variantes tolérantes (accents, pluriels, multi-mots) — utilisées pour
       // l'ensemble des recherches ilike ci-dessous. Améliore le rappel.
       const kwVariants = expandKeywordVariants(kws).map(escapeIlikeToken).filter((k) => k.length >= 2);
+      // A signed-in buyer may have multiple WAOUH profiles. Exclude their own listings
+      // before ranking or storing numbered choices.
+      const ownSellerIds = new Set<string>();
+      if (user?.id) ownSellerIds.add(user.id);
+      if (user?.auth_user_id) {
+        const { data: ownProfiles, error: ownProfilesError } = await sb.from("waouh_users")
+          .select("id")
+          .eq("auth_user_id", user.auth_user_id);
+        if (ownProfilesError) throw ownProfilesError;
+        for (const profile of ownProfiles ?? []) ownSellerIds.add(profile.id);
+      }
       // Recherche filtrée
       let q = sb.from("waouh_articles")
         .select("id,title,price,city,brand,condition,category,seller_id,photos,market_price_min,market_price_max")
         .eq("status", "active")
         // Une annonce expirée ne peut plus ouvrir d'échange : ne jamais la proposer.
         .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+      if (ownSellerIds.size > 0) {
+        q = q.or(`seller_id.is.null,seller_id.not.in.(${[...ownSellerIds].join(",")})`);
+      }
       // La catégorie n'est un filtre dur que si c'est le SEUL signal dispo.
       if (criteriaCategory && kwVariants.length === 0) q = q.eq("category", criteriaCategory);
       if (criteria.price_max) q = q.lte("price", criteria.price_max);
@@ -1920,9 +1932,7 @@ Deno.serve(async (req) => {
             if (cmp) marketLine = "\n" + shortMarketLine(cmp as any, Number(m.price || 0));
           } catch {}
           if (!marketLine) {
-            const min = m.market_price_min || m.price * 0.8;
-            const max = m.market_price_max || m.price * 1.2;
-            marketLine = `\n📊 Marché : ${fmt(min)} – ${fmt(max)}`;
+            marketLine = "\n📊 Comparaison de prix indisponible";
           }
           // Distance live vendeur ↔ acheteur via RPC PostGIS
           let distLine = "";
@@ -1937,7 +1947,7 @@ Deno.serve(async (req) => {
             } catch {}
           }
           officialExtras[idx] = { market_line: marketLine.replace(/^\n/, "").trim(), dist_km: distKmOfficial };
-          return `*${idx}. ${m.title}*\n💰 *${fmt(m.price)}*\n🏙️ ${m.city ?? "?"} · ${m.condition}${distLine}${photoLine}${marketLine}`;
+          return `*${idx}. ${m.title}*\n💰 *${fmt(m.price)}*\n🏙️ ${m.city ?? "?"} · ${m.condition === "new" ? "Neuf" : m.condition === "used" ? "D’occasion" : m.condition === "refurbished" ? "Reconditionné" : "État à vérifier"}${distLine}${photoLine}${marketLine}`;
         }))).join(`\n\n${waouhSep}\n\n`);
 
         const radarList = radarTop.map((r: any, i: number) => {
