@@ -195,8 +195,13 @@ await db.exec(`create table if not exists public.waouh_partners(id uuid primary 
 const partnerUser='00000000-0000-4000-8000-000000000011',partnerId='00000000-0000-4000-8000-000000000012',partnerItem='00000000-0000-4000-8000-000000000013';
 await db.query('insert into auth.users values($1)',[partnerUser]);await db.query('insert into public.waouh_partners values($1,$2)',[partnerId,partnerUser]);
 await db.query("insert into public.waouh_unified_catalog values($1,$2,'partner',true)",[partnerItem,partnerId]);
-let partnerRoom=await cmd(owner,'open',{source:{...source,source_ref:'catalog:'+partnerItem},city:'Cotonou',confirmed:true});
+let partnerRoom=await cmd(owner,'open',{source:{...source,source_ref:'catalog:'+partnerItem,title:'Carreaux sans prix',amount:null},city:'Abomey-Calavi',confirmed:true});
 assert.equal(partnerRoom.provider_joined,true,'catalog partner with an account joins the room directly');
+const priceLessSource={...source,source_ref:'catalog:'+partnerItem,title:'Carreaux sans prix',amount:null};
+const replayPartner=await cmd(owner,'open',{source:priceLessSource,city:'Abomey-Calavi',confirmed:true});
+assert.equal(replayPartner.deal_room_id,partnerRoom.deal_room_id,'repeat interest resumes the existing room');
+assert.equal(replayPartner.agreement,null,'a quote request must not fabricate an agreement');
+
 assert.ok((await cmd(partnerUser,'get',{deal_room_id:partnerRoom.deal_room_id})).allowed_actions.includes('propose'));
 // Interlocuteur extérieur (compte technique) : agit comme un vendeur, seulement sur son échange.
 const guest='00000000-0000-4000-8000-0000000ae01e';

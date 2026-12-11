@@ -142,6 +142,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  </header>
  {notice&&<p className="wr-notice" role="status">{notice}</p>}
  {error&&<p className="wr-error" role="alert" ref={errorRef}>{error}</p>}
+ {params.get("mandate_failed")==="1"&&room?.control_mode!=="bot"&&<p role="status" className="wr-error">Échange ouvert. Le mandat n’a pas été confirmé. Vous pouvez le reprendre dans les détails de cet échange.</p>}
  {!activeRoom?<>
  <section className="wr-greeting"><BotLiveAvatar size={72}/><div><h1>Que cherchez-vous ?</h1><p>Je cherche, vous décidez.</p></div></section>
  <WaouhDealGuidance guide={searchGuidance(searching,results.length>0)}/>

@@ -13,6 +13,7 @@ import 'live_waouh_flow_ui.dart';
 import 'live_priority_facts.dart';
 import 'live_discovery_origin.dart';
 import 'live_date_time.dart';
+import 'live_room_entry.dart';
 import 'live_deal_room.dart' show LiveDealRoomService, botRoomDefaultRules, roomError;
 import 'live_guided_ask.dart';
 import 'live_models.dart';
@@ -269,18 +270,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     ];
   }
 
-  String? _roomFabric(Map<String, dynamic> row) {
-    final fabric = '${row['fabric_id'] ?? ''}'.trim();
-    if (fabric.isNotEmpty) return fabric;
-    final uuid = RegExp(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$', caseSensitive: false);
-    final article = '${row['article_id'] ?? ''}'.trim();
-    if (uuid.hasMatch(article)) return 'article:$article';
-    final id = '${row['id'] ?? ''}'.trim();
-    final source = '${row['source'] ?? 'waouh'}'.toLowerCase();
-    if (const ['waouh', 'chat', 'waouh_app'].contains(source) && uuid.hasMatch(id)) return 'article:$id';
-    final catalog = '${row['catalog_id'] ?? id}'.trim();
-    return const ['partner', 'catalog'].contains(source) && uuid.hasMatch(catalog) ? 'catalog:$catalog' : null;
-  }
+  String? _roomFabric(Map<String, dynamic> row) => liveRoomFabric(row, allowGenericId: true);
 
   bool _isOwn(Map<String, dynamic> row) {
     final me = legacy.supabase.auth.currentUser?.id;
@@ -316,16 +306,10 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     setState(() => _delegating = true);
     try {
       final sale = await _saleArticle();
-      final data = await LiveDealRoomService(legacy.supabase).call('open', {
-        'fabric_id': fabric, 'confirmed': true, if (sale != null) 'sale_article_id': sale,
-      });
       if (!mounted) return;
-      final roomId = data['deal_room_id'];
-      if (roomId is! String || roomId.trim().isEmpty || roomId == 'null') {
-        throw StateError('request_failed');
-      }
-      context.push(Uri(path: '/app/chat/room', queryParameters: {
-        'room_id': roomId,
+      await context.push(Uri(path: '/app/chat/room', queryParameters: {
+        'fabric_id': fabric, 'unified': '1',
+        if (sale != null) 'sale_article_id': sale,
       }).toString());
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -475,6 +459,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     final limit = mandate.limit;
     final application = mandate.application;
     setState(() => _delegating = true);
+    String? openedRoomId;
     try {
       final saleArticle = await _saleArticle();
       final api = LiveDealRoomService(legacy.supabase);
@@ -508,6 +493,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       if (opened == null) throw StateError(lastError == null ? 'request_failed' : 'no_candidate');
       final rest = candidates.skip(index + 1).toList();
       final id = '${opened['deal_room_id']}';
+      if (id.isEmpty || id == 'null') throw StateError('request_failed');
+      openedRoomId = id;
       final rules = <String, dynamic>{
         ...botRoomDefaultRules,
         'duration_hours': mandate.hours,
@@ -534,6 +521,11 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       context.push('/app/chat/room?room_id=$id');
     } catch (e) {
       if (mounted) {
+        if (openedRoomId != null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Échange ouvert. Le mandat n’a pas été confirmé : reprenez-le dans cet échange.')));
+          context.push('/app/chat/room?room_id=$openedRoomId');
+          return;
+        }
         final code = e is StateError ? e.message : '';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(code == 'no_candidate'
@@ -594,12 +586,12 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     String actionLabel(Map<String,dynamic> row) => _sell && !_contactAllowed(row)
         ? 'Voir la demande d’origine'
         : !_contactAllowed(row)&&journey(row)!='opportunity'
-        ? (sourceAction(row) == null ? 'Ouvrir l’échange' : 'Voir l’annonce d’origine') : switch(journey(row)) { 'sale' => 'Contacter l’acheteur', 'opportunity' => _applicationSource(row) == null ? 'Postuler dans WAOUH' : 'Déposer sur le site de l’annonce', 'service' => 'Demander un devis', 'project' => 'Discuter du projet', _ => widget.kind == 'trouver' ? 'Voir la piste' : widget.kind == 'demander' ? 'Donner suite' : 'Intéressé' };
+        ? (sourceAction(row) == null ? 'Ouvrir l’échange' : 'Voir l’annonce d’origine') : switch(journey(row)) { 'sale' => 'Contacter l’acheteur', 'opportunity' => _applicationSource(row) == null ? 'Postuler dans WAOUH' : 'Déposer sur le site de l’annonce', 'service' => 'Demander un devis', 'project' => 'Discuter du projet', _ => _rowPrice(row) == null ? 'Demander le prix' : 'Ouvrir le chat' };
     Widget offerCard(Map<String,dynamic> row, {bool best=false}) => WaouhOfferCard(
                   title: _rowTitle(row),
                   priorityFacts: livePriorityFacts(row,journey(row),guided:widget.kind),
                   actionLabel: actionLabel(row),
-                  botLabel: _sell ? 'Confier la vente' : 'Confier à Bot',
+                  botLabel: _sell ? 'Bot contacte l’acheteur' : _rowPrice(row) == null && journey(row) == 'purchase' ? 'Bot demande le prix' : 'Laisser Bot négocier',
                   priceLabel: journey(row) == 'opportunity' ? 'Conditions à consulter' : reasonMoney(_rowPrice(row)),
                   showPriceTag: journey(row) == 'purchase' && !const ['trouver', 'demander'].contains(widget.kind),
                   tag: waouhPriceTag(_rowPrice(row), median),
@@ -704,7 +696,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
               const SizedBox(height: 14),
               for (final row in primaryRows) offerCard(row,best:true),
               if (widget.kind == 'opportunite' || (!_sell && primaryRows.isNotEmpty && !_contactAllowed(primaryRows.first))) FilledButton.icon(onPressed: _delegating ? null : _watch, icon: const Icon(Icons.notifications_none), label: Text(widget.kind == 'opportunite' ? 'Suivre l’opportunité' : 'Bot continue la recherche')),
-              if (canonicalRows.length > 1) ExpansionTile(title: const Text('Comparer avec Bot'),children: [for(final row in canonicalRows.take(3)) ListTile(title:Text(_rowTitle(row),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(livePriorityFacts(row,journey(row),guided:widget.kind).entries.where((f)=>f.value!='À confirmer').take(3).map((f)=>'${f.key} : ${f.value}').join(' · ')),trailing:TextButton(onPressed:_delegating?null:()=>_openManually(row),child:const Text('Voir')))]),
+              if (canonicalRows.length > 1) ExpansionTile(title: const Text('Comparer les offres'),children: [for(final row in canonicalRows.take(3)) ListTile(title:Text(_rowTitle(row),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(livePriorityFacts(row,journey(row),guided:widget.kind).entries.where((f)=>f.value!='À confirmer').take(3).map((f)=>'${f.key} : ${f.value}').join(' · ')),trailing:TextButton(onPressed:_delegating?null:()=>_openManually(row),child:const Text('Ouvrir le chat')))]),
             ],
             for (final origin in LiveDiscoveryOrigin.values)
               if (otherRows.any((row) => liveResultOrigin(row) == origin))

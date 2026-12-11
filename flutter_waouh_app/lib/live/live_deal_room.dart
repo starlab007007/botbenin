@@ -34,6 +34,7 @@ String roomErrorCode(Object error){
 }
 
 String roomError(Object error){
+ if(roomErrorCode(error)=='request_already_recorded')return 'Cette demande est déjà enregistrée. Retrouvez l’échange existant depuis vos résultats.';
  return {'authentication_required':'Reconnectez-vous pour retrouver cet échange.',
   'agreement_unavailable_or_changed':'Les conditions ont changé. Relisez la nouvelle version.',
   'budget_exceeded':'Le total dépasse le budget du mandat.',
@@ -145,7 +146,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   if(st=='proposed'||r['control_mode']=='bot'&&st!='accepted')return const Duration(seconds:3);
   return const Duration(seconds:10);
  }
- void schedulePoll(){timer?.cancel();timer=Timer(pollDelay(),(){if(!mounted)return;if(WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)unawaited(load());schedulePoll();});}
+ void schedulePoll(){timer?.cancel();timer=Timer(pollDelay(),(){if(!mounted)return;if(roomId!=null&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)unawaited(load());schedulePoll();});}
  static const termLabels={'amount':'Prix','quantity':'Quantité','scope':'Périmètre','deadline':'Remise / délai','exclusions':'Exclusions','expected_result':'Résultat attendu','payment':'Paiement','delivery_mode':'Remise','delivery_address':'Adresse de livraison','delivery_fee':'Frais de livraison'};
  String termValue(String k,Object? v){if(k=='delivery_mode')return v=='delivery'?'Livraison par un livreur':'Retrait en main propre';if(k=='delivery_fee')return money(v);return '$v';}
 
@@ -157,7 +158,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  void skipReason(){reasonTimer?.cancel();reasonTimer=null;setState((){reasonShown.addAll(reasonQueue);reasonQueue.clear();});}
  @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;conversationOpen=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
  @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
- @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)unawaited(load());}
+ @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed&&roomId!=null)unawaited(load());}
  Future<void> load() async {
   if(busy||refreshing||owner==null)return;refreshing=true;final v=generation;
   try{
@@ -205,7 +206,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  Future<void> open(NexusDiscoveryItem item,{bool delegate=false}) async {
   final d=await act('open',{'fabric_id':item.fabricId,'city':city.text,'budget_max':double.tryParse(budget.text),'confirmed':!delegate});if(d==null)showError();if(d!=null&&delegate&&mounted)await mandate();
  }
- String when(dynamic value){final date=DateTime.tryParse('$value');return date==null?'À préciser':DateFormat('dd/MM à HH:mm').format(date.toUtc().add(const Duration(hours:1)))+' · Bénin';}
+ String when(dynamic value){final date=DateTime.tryParse('$value');return date==null?'À préciser':DateFormat('dd/MM/yyyy à HH:mm').format(date.toUtc().add(const Duration(hours:1)))+' · Bénin';}
  String money(dynamic n) {
   final value=num.tryParse('$n');
   return value==null?'À préciser':'${NumberFormat.decimalPattern('fr_FR').format(value)} F';
@@ -661,7 +662,8 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
      ]
     ]),
     ])),
-   ] else if(error.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Ouverture de l’échange…')),
+   ] else if(error.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Column(children:[LinearProgressIndicator(),SizedBox(height:12),Text('Ouverture de votre échange…')]))
+   else card([const Text('Votre échange n’a pas pu être chargé. Aucune nouvelle demande ne sera envoyée automatiquement.'),button('Retrouver mon échange',load,primary:true),button('Revenir aux résultats',leaveRoom)]),
   ]))));
  }
 }

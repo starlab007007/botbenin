@@ -183,13 +183,14 @@ class WaouhOfferCard extends StatelessWidget {
                 const Text('Votre annonce', style: TextStyle(fontWeight: FontWeight.w800, color: _muted))
               else
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch,children: [
+                  if (onWant == null && onBot == null) const Text('Contact indisponible pour cette annonce. Choisissez une autre piste.', style: TextStyle(color: _muted)),
                   if (onWant != null) SizedBox(
                       height: 52,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF3EFFF), foregroundColor: const Color(0xFF281753), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
                         onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant!(); },
-                        icon: const Icon(Icons.favorite_rounded),
-                        label: Text(actionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: Text(actionLabel, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                       ),
                   ),
                   if (onBot != null) ...[

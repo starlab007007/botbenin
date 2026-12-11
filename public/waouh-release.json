@@ -1,12 +1,12 @@
 {
   "schema": "waouh.release.v1",
-  "version": "18.52.8",
-  "build": 1795636771,
-  "release_id": "18.52.8+1795636771",
+  "version": "18.52.9",
+  "build": 1795636772,
+  "release_id": "18.52.9+1795636772",
   "branch": "prod",
   "project_ref": "mvynepqulhflxtyymtzs",
-  "prepared_at": "2026-11-28T18:12:00Z",
-  "base_commit": "029677d5b7ef7b2865930963cf4e6a1245593e33",
+  "prepared_at": "2026-12-11T21:50:00Z",
+  "base_commit": "00ae093578edcdfecf14f360c5acb4792d071684",
   "runtime_aliases": {
     "waouh-studio-e2e-v21465": "waouh-agentic-core",
     "waouh-e2e-test": "waouh-tel-dispatch",

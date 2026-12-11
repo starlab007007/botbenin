@@ -75,6 +75,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
   const navigate = useNavigate();
   const { mode, kind, requireAuth } = shared;
   const reachable = offerReachable(result);
+  const quoteRequired = mode !== "sell" && (!kind || !["sale","service","project","opportunity"].includes(kind)) && result.price_min == null && result.price_max == null;
   const observedAt = waouhDateTime(result.observed_at);
   const externalApplication = kind === "opportunity" &&
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
@@ -86,7 +87,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
       const path = offerDealRoomPath(result, mode === "sell" ? "sale" : kind, shared.articleId);
       if (requireAuth(path)) navigate(path);
     }}>
-      <HeartHandshake size={16} aria-hidden="true" />{reachable ? (primaryLabel ?? offerPrimaryLabel(mode === "sell" ? "sale" : kind)) : "Ouvrir l’échange"}
+      <HeartHandshake size={16} aria-hidden="true" />{reachable ? (quoteRequired ? "Demander le prix" : (primaryLabel ?? offerPrimaryLabel(mode === "sell" ? "sale" : kind))) : "Ouvrir l’échange"}
     </button>
   ) : (reachable ? saleAction ?? null : null);
   const applyOnSource = externalApplication ? (
@@ -110,7 +111,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
       <div className="wgd-offer-secondary">
         <span className="wgd-offer-unreachable">{reachable ? (offerChannels(result).includes("waouh") || result.fabric_id.startsWith("buyer:") ? "Échange WAOUH disponible" : "Contact autorisé via WAOUH") : "Contact via WAOUH à confirmer"}</span>
         {reachable && canOpen && <WaouhDelegateButton result={result} mode={mode} articleId={shared.articleId} discoveryKind={kind} missionContext={shared.missionContext}
-          city={shared.city} budgetMax={shared.budgetMax} variant="secondary" label="Confier à Bot" className="h-10"
+          city={shared.city} budgetMax={shared.budgetMax} variant="secondary" label={quoteRequired ? "Bot demande le prix" : "Confier à Bot"} className="h-10"
           alternates={alternates.filter(a => a.fabric_id !== result.fabric_id && offerReachable(a) && (a.intent ?? null) === (result.intent ?? null)).slice(0, 3).map(a => ({ fabric_id: a.fabric_id, city: a.city }))} />}
         {onDetails && <button type="button" className="wgd-offer-ghost" onClick={onDetails}><Eye size={15} aria-hidden="true" />Détails</button>}
       </div>
