@@ -20,8 +20,9 @@ async function clickLast(text:string){const all=[...host.querySelectorAll('butto
 async function click(text:string){const button=[...host.querySelectorAll('button')].find(b=>b.textContent?.trim()===text);expect(button).toBeTruthy();await act(async()=>button!.click());}
 async function confirmReceiptPanel(text:string){const sheet=host.querySelector('.wr-sheet');expect(sheet).toBeTruthy();const button=[...sheet!.querySelectorAll('button')].find(b=>b.textContent?.trim()===text);expect(button).toBeTruthy();await act(async()=>button!.click());}
 it('takes over the same room before allowing a manual message, keeping the history',async()=>{
- let current={...base};mocks.call.mockImplementation(async(action)=>{if(action==='takeover')current={...current,control_mode:'manual',mandate_revision:3};return current;});
+ let current={...base,next_run_at:'2026-12-12T07:49:37Z',flow:{schema:'waouh.room_flow.v1',current:'Bot mène l’échange'}};mocks.call.mockImplementation(async(action)=>{if(action==='takeover')current={...current,control_mode:'manual',mandate_revision:3};return current;});
  await mount();expect(host.querySelector('textarea')).toBeNull();
+ expect(host.querySelector('.wr-journey')?.textContent).toContain('12/12/2026 08:49');
  await click('Reprendre la main');expect(mocks.call).toHaveBeenCalledWith('takeover',{deal_room_id:'room',mandate_revision:2});
  expect(host.textContent).toContain('Bonjour');const field=host.querySelector('textarea')!;
  await act(async()=>{field.value='Je reprends cet échange';Simulate.change(field);});await click('Envoyer');
@@ -117,14 +118,16 @@ it('opens the room before a deliberate proposal and hides delivery fields for pi
  expect(mocks.call.mock.calls.some(c=>c[0]==='propose')).toBe(false);
 });
 
-it('shows a short server flow and progressively discloses the conversation',async()=>{
+it('shows the next step and dated conversation immediately in a manual exchange',async()=>{
  const fixture=guideCases.find(f=>f.name==='review')!;
- mocks.call.mockResolvedValue({...base,...fixture.room,guidance:fixture.guidance,
+ mocks.call.mockResolvedValue({...base,...fixture.room,control_mode:'manual',guidance:fixture.guidance,
+  messages:[{...base.messages[0],created_at:'2026-12-11T07:48:31Z'}],
   flow:{schema:'waouh.room_flow.v1',done:'Conditions reçues',current:'Les conditions sont prêtes',next:'Organiser la suite',actor:'À vous'}});
  await mount();
  expect(host.querySelector('.wr-journey')?.textContent).toContain('Conditions reçues');
  expect(host.querySelector('.wr-journey')?.textContent).toContain('Organiser la suite');
- expect(host.querySelector('.wr-conversation')?.hasAttribute('open')).toBe(false);
+ expect(host.querySelector('.wr-conversation')?.hasAttribute('open')).toBe(true);
+ expect(host.querySelector('.wr-conversation time')?.textContent).toBe('11/12/2026 08:48');
  expect(host.querySelectorAll('.wr-guide-action')).toHaveLength(1);
 });
 
