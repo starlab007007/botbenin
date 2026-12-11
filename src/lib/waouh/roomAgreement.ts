@@ -32,6 +32,7 @@ export type RoomFollowup = {
   next_status?: string;
   decision_version?: number;
   latest_event?: string;
+  created_at?: string;
 };
 
 const roomStates: Record<string, string> = {

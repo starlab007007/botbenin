@@ -5,6 +5,8 @@ import 'live_product_presentation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'live_date_time.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -442,6 +444,10 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
                       color: avatarPremiumMuted,
                     ),
                   ),
+                  if (liveWaouhDateTime(row['created_at']) case final created?) Text('Créée · $created'),
+                  if (liveWaouhDateTime(row['last_run_at']) case final last?) Text('Dernier passage · $last'),
+                  if (row['status'] == 'active' && liveWaouhDateTime(row['next_run_at']) != null)
+                    Text('Prochain passage de Bot · ${liveWaouhDateTime(row['next_run_at'])}'),
                   const SizedBox(height: 20),
                   if (meta['article_snapshot'] is Map)
                     LiveProductPresentation(
@@ -844,7 +850,7 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
             for (final m in current)
               LiveMinimalMissionTile(
                 title: '${m['goal'] ?? 'Ma mission'}',
-                line: _paused || m['status'] == 'paused'
+                line: [(_paused || m['status'] == 'paused'
                     ? 'Bot attend la reprise.'
                     : _decision(m)
                     ? 'Votre accord est attendu.'
@@ -852,7 +858,11 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
                     ? '${m['replied_count']} réponses reçues'
                     : ((m['contacted_count'] as num?) ?? 0) > 0
                     ? '${m['contacted_count']} contacts sollicités'
-                    : liveAutomaticMissionMessage(m),
+                    : liveAutomaticMissionMessage(m)),
+                    if (!_paused && m['status'] == 'active' && liveWaouhDateTime(m['next_run_at']) != null)
+                      'Prochain passage · ${liveWaouhDateTime(m['next_run_at'])}'
+                    else if (liveWaouhDateTime(m['created_at']) case final created?) 'Créée · $created',
+                  ].join(' · '),
                 status: _paused || m['status'] == 'paused'
                     ? 'En pause'
                     : _decision(m)

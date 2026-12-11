@@ -102,17 +102,16 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
     <div className="wgd-offer-actions">
       {viewSource}
       {primary}
-      {(mode !== "sell" || reachable) && <WaouhDirectContact result={result} requireAuth={requireAuth} />}
       {applyOnSource}
 
       <div className="wgd-offer-secondary">
         <span className="wgd-offer-unreachable">{reachable ? (offerChannels(result).includes("waouh") || result.fabric_id.startsWith("buyer:") ? "Échange WAOUH disponible" : "Contact autorisé via WAOUH") : "Contact via WAOUH à confirmer"}</span>
         {reachable && canOpen && <WaouhDelegateButton result={result} mode={mode} articleId={shared.articleId} discoveryKind={kind} missionContext={shared.missionContext}
-          city={shared.city} budgetMax={shared.budgetMax} variant="secondary" label="Bot" className="h-10"
+          city={shared.city} budgetMax={shared.budgetMax} variant="secondary" label="Confier à Bot" className="h-10"
           alternates={alternates.filter(a => a.fabric_id !== result.fabric_id && offerReachable(a) && (a.intent ?? null) === (result.intent ?? null)).slice(0, 3).map(a => ({ fabric_id: a.fabric_id, city: a.city }))} />}
         {onDetails && <button type="button" className="wgd-offer-ghost" onClick={onDetails}><Eye size={15} aria-hidden="true" />Détails</button>}
       </div>
-      {!onDetails && contactAction && (mode !== "sell" || reachable) && <details className="wgd-disclosure"><summary>Autres moyens de contact</summary><div className="pb-3">{contactAction}</div></details>}
+      {(mode !== "sell" || reachable) && <details className="wgd-disclosure"><summary>Autres moyens de contact</summary><div className="pb-3"><WaouhDirectContact result={result} requireAuth={requireAuth} />{contactAction}</div></details>}
     </div>
   );
 }

@@ -22,6 +22,8 @@ import 'live_room_proposal_sheet.dart';
 import 'live_market_verdict.dart';
 import 'package:go_router/go_router.dart';
 
+import 'live_date_time.dart';
+
 List<dynamic> mergeRoomMessages(List<dynamic> old,List<dynamic> fresh){final all=<String,dynamic>{for(final m in [...old,...fresh])'${m['id']}':m};return all.values.toList()..sort((a,b){final n='${a['created_at']}'.compareTo('${b['created_at']}');return n!=0?n:'${a['id']}'.compareTo('${b['id']}');});}
 
 String roomErrorCode(Object error){
@@ -541,7 +543,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final activeRoom=roomId!=null||widget.fabricId!=null||widget.componentId!=null;
   final action=guide?['action']?.toString();
   final awaitingReview=action=='review'&&r!=null&&!canConfirmAgreement(r);
-  final showConversation=conversationOpen??(guide==null);
+  final showConversation=conversationOpen??(!bot||r?['is_owner']!=true);
   final recent=(r?['messages'] as List? ?? []).lastOrNull;
   return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF264B92))),child:Scaffold(
    backgroundColor:const Color(0xFFF6F8FC),
@@ -568,6 +570,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     else
      LiveRoomJourney(
       flow:r['flow'] as Map?,guidance:guide,busy:busy,
+      nextAt:bot?liveWaouhDateTime(r['next_run_at']):null,
       actionLabel:((r['flow'] as Map?)?['action_label']??guide?['action_label'])?.toString(),
       onAction:action==null||!roomGuideActions.contains(action)||awaitingReview?null:()=>unawaited(guideAction(action)),
      ),
@@ -584,13 +587,13 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
      ListTile(
       key:conversationKey, dense:true, contentPadding:EdgeInsets.zero,
       title:const Text('Conversation'),
-      subtitle:!showConversation&&guide?['status']!='completed'&&recent is Map?Text(recent['text']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis):null,
+      subtitle:!showConversation&&guide?['status']!='completed'&&recent is Map?Text([liveWaouhDateTime(recent['created_at']),recent['text']?.toString()].whereType<String>().join(' · '),maxLines:1,overflow:TextOverflow.ellipsis):null,
       trailing:Icon(showConversation?Icons.expand_less:Icons.expand_more),
       onTap:()=>setState(()=>conversationOpen=!showConversation),
      ),
      if(showConversation)...[
     if(r['message_cursor']!=null)button('Messages précédents',()async{final v=generation;try{final older=await api.call('get',{'deal_room_id':roomId,'before_message':r['message_cursor']});if(mounted&&v==generation)setState(()=>room={...room!,'message_cursor':older['message_cursor'],'messages':mergeRoomMessages(older['messages'] as List,room!['messages'] as List)});}catch(_){if(mounted)setState(()=>error='Historique momentanément indisponible.');}}),
-    for(final m in (r['messages'] as List? ?? []))Align(alignment:m['mine']==true?Alignment.centerRight:Alignment.centerLeft,child:Card(color:m['mine']==true?WaouhColors.sky:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['author_kind']=='bot'?'Bot':m['mine']==true?'Vous':'Interlocuteur',style:const TextStyle(fontSize:11)),Text('${m['text']}')])))),
+    for(final m in (r['messages'] as List? ?? []))Align(alignment:m['mine']==true?Alignment.centerRight:Alignment.centerLeft,child:Card(color:m['mine']==true?WaouhColors.sky:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([m['author_kind']=='bot'?'Bot':m['mine']==true?'Vous':'Interlocuteur',liveWaouhDateTime(m['created_at'])].whereType<String>().join(' · '),style:const TextStyle(fontSize:11)),Text('${m['text']}')])))),
     if(allowed.contains('message')&&(!bot||r['is_owner']!=true))
      Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
       Expanded(child:field('Votre message',message)),

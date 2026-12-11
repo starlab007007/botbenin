@@ -7,12 +7,13 @@ class LiveRoomJourney extends StatelessWidget {
     this.flow,
     this.guidance,
     this.actionLabel,
+    this.nextAt,
     this.onAction,
     required this.busy,
   });
 
   final Map? flow, guidance;
-  final String? actionLabel;
+  final String? actionLabel, nextAt;
   final VoidCallback? onAction;
   final bool busy;
 
@@ -25,7 +26,7 @@ class LiveRoomJourney extends StatelessWidget {
         ? 'Échange clôturé'
         : (payload?['current'] ?? guidance?['title'] ?? 'Échange en cours').toString();
     final actor = (payload?['actor'] ?? guidance?['actor_label'] ?? '').toString();
-    final showActor = !completed && !['', 'À vous', 'Réponse attendue', title].contains(actor);
+    final showActor = !completed && !['', title].contains(actor);
     final done = payload?['done'];
     final next = payload?['next'];
     final action = guidance?['action'];
@@ -69,7 +70,11 @@ class LiveRoomJourney extends StatelessWidget {
                   ? Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: busy ? null : onAction, child: Text(actionLabel!)))
                   : FilledButton(onPressed: busy ? null : onAction, child: Text(actionLabel!)),
             ),
-          if (!completed && (done != null || next != null))
+          if (!completed && next != null)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text('Ensuite · $next')),
+          if (!completed && nextAt != null)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text('Prochain passage de Bot · $nextAt')),
+          if (!completed && done != null)
             ExpansionTile(
               dense: true,
               tilePadding: EdgeInsets.zero,
@@ -77,7 +82,6 @@ class LiveRoomJourney extends StatelessWidget {
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (done != null) Text('Fait · $done'),
-                if (next != null) Text('Ensuite · $next'),
               ],
             ),
         ]),

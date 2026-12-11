@@ -2,6 +2,7 @@ import { sourceDisplayName } from "@/lib/waouh/sourcePresentation";
 import { createNexusMandate } from "@/lib/waouh/nexus";
 import { buildWaouhAuthRedirect } from "@/lib/waouhAccessPolicy";
 import { useWaouhResync } from "@/lib/waouh/resync";
+import { waouhDateTime } from '@/lib/waouh/dateTime';
 import { WaouhChatSearchWindow, type ChatSearch } from "@/components/waouh/WaouhChatSearchWindow";
 import { isChatSearchGoal } from "@/lib/waouh/chatSearchGoal";
 import { GUIDED_ASK_EVENT, takeGuidedAsk } from "@/lib/waouh/guidedAsk";
@@ -736,7 +737,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
     ]);
     const opensSearch = (!!searchHint?.force && atts.length === 0) || isChatSearchGoal(text, metaOverride, atts.length > 0);
     if (opensSearch) {
-      setChatSearch({ id: tempInId, goal: searchHint?.goal || text, city: (locationOverride?.city && locationOverride.city.trim()) || geo.city || "", status: "running", results: [], text: "", kind: searchHint?.kind, budget: searchHint?.budget ?? null });
+      setChatSearch({ id: tempInId, startedAt: now, goal: searchHint?.goal || text, city: (locationOverride?.city && locationOverride.city.trim()) || geo.city || "", status: "running", results: [], text: "", kind: searchHint?.kind, budget: searchHint?.budget ?? null });
     }
     try {
       const effLat = locationOverride?.lat ?? geo.lat;
@@ -770,6 +771,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
           ? {
               ...cur,
               status: "done",
+              resultAt: reply?.created_at,
               results: rich?.results ?? [],
               text: rich?.text ?? "",
               // Vente : le repère de prix et l'annonce publiée servent la vue du vendeur.
@@ -1165,6 +1167,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
                   />
                 )}
 
+                {waouhDateTime(m.created_at) && <time className="mt-1 block text-right text-xs opacity-70" dateTime={m.created_at}>{waouhDateTime(m.created_at)}</time>}
                 {m.id.startsWith("outbox-") && (
                   <Button type="button" size="sm" variant="secondary"
                     className="mt-2" disabled={sending || !navigator.onLine}
@@ -1177,7 +1180,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
                 {rich.results.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setChatSearch({ id: `view-${m.id}`, goal: searchGoalFor(m.id as string), city: "", status: "done", results: rich.results, text: rich.text })}
+                    onClick={() => setChatSearch({ id: `view-${m.id}`, resultAt: m.created_at, goal: searchGoalFor(m.id as string), city: "", status: "done", results: rich.results, text: rich.text })}
                     className="mt-2 flex w-full items-center gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 px-3 py-3 text-left shadow-sm active:scale-[.99]"
                   >
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white"><Search className="h-4 w-4" /></span>

@@ -21,11 +21,15 @@ import type { NexusDiscoveryResult } from "@/lib/waouh/nexus";
 import { resultContact, channelLabel } from "@/lib/waouh/resultCardData";
 import { maskPhone, planSteps, sameZone, summaryStep, type ReasonStep, type ReasonSummary } from "@/lib/waouh/liveReasoning";
 
+import { waouhDateTime } from '@/lib/waouh/dateTime';
+
 export type ChatSearch = {
   id: string;
   goal: string;
   city: string;
   status: "running" | "done" | "error";
+  startedAt?: string;
+  resultAt?: string;
   results: WaouhResultCard[];
   text: string;
   /** Entrée guidée d'origine (Acheter, Service, Prestation…) ; absente pour une phrase libre. */
@@ -191,6 +195,7 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
               {search?.budget ? <span><Wallet size={12} aria-hidden="true" />Budget {briefMoney(search.budget)}</span> : null}
             </div>
           )}
+          {search && waouhDateTime(search.resultAt ?? search.startedAt) && <small className="text-slate-600">{search.resultAt ? 'Résultats reçus' : 'Recherche lancée'} · {waouhDateTime(search.resultAt ?? search.startedAt)}</small>}
           <ol className="wsl-stages" aria-label="Avancement">
             {SEARCH_STAGES.map((label, i) => (
               <li key={label} className={i < stage ? "is-done" : i === stage ? "is-current" : undefined} aria-current={i === stage ? "step" : undefined}>
