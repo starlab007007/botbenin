@@ -1,3 +1,4 @@
+import { waouhDateTime } from "@/lib/waouh/dateTime";
 import { type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bot, ExternalLink, Eye, HeartHandshake } from "lucide-react";
@@ -74,6 +75,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
   const navigate = useNavigate();
   const { mode, kind, requireAuth } = shared;
   const reachable = offerReachable(result);
+  const observedAt = waouhDateTime(result.observed_at);
   const externalApplication = kind === "opportunity" &&
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
   const externalSource = !externalApplication && !reachable &&
@@ -104,6 +106,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
       {primary}
       {applyOnSource}
 
+      {observedAt && <small className="wgd-offer-unreachable">Offre observée · <time dateTime={result.observed_at ?? undefined}>{observedAt}</time></small>}
       <div className="wgd-offer-secondary">
         <span className="wgd-offer-unreachable">{reachable ? (offerChannels(result).includes("waouh") || result.fabric_id.startsWith("buyer:") ? "Échange WAOUH disponible" : "Contact autorisé via WAOUH") : "Contact via WAOUH à confirmer"}</span>
         {reachable && canOpen && <WaouhDelegateButton result={result} mode={mode} articleId={shared.articleId} discoveryKind={kind} missionContext={shared.missionContext}

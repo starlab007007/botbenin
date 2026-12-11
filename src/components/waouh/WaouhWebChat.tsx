@@ -788,7 +788,11 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
       // (ou on ré-active) la fenêtre dédiée (article × interlocuteur).
       const explicitInterest = /^(?:je\s+suis\s+)?int[eé]ress[eé]/i.test(text.trim()) ||
         /^(?:buyer[_ -])?interest(?:ed)?$/i.test(String(metaOverride.action || respIntent || ''));
-      if ((respArticleId && respIntent && DEDICATED_INTENTS.has(respIntent)) || (data?.thread_id && explicitInterest)) {
+      const roomId = typeof data?.deal_room_id === 'string' ? data.deal_room_id : '';
+      if (explicitInterest && /^[0-9a-f-]{36}$/i.test(roomId)) {
+        setChatSearch(null);
+        navigate(`/app/chat?room_id=${encodeURIComponent(roomId)}`);
+      } else if ((respArticleId && respIntent && DEDICATED_INTENTS.has(respIntent)) || (data?.thread_id && explicitInterest)) {
         setChatSearch(null);
         window.dispatchEvent(
           new CustomEvent("waouh:open-match-chat", {
