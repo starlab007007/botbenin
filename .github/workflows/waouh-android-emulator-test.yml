@@ -27,6 +27,10 @@ on:
       api_level:
         description: "Version Android de l'émulateur (API)"
         default: "35"
+      software_cpu:
+        description: "Diagnostic CPU logiciel sans KVM"
+        type: boolean
+        default: false
       capture_video:
         description: "Enregistrer également une vidéo"
         type: boolean
@@ -262,7 +266,7 @@ jobs:
           TEST_PASSWORD: ${{ steps.account.outputs.password }}
           TEST_USER_ID: ${{ steps.account.outputs.user_id }}
           QA_RECOVERY: '1'
-          ANDROID_I_WANT_MY_TCG: 'yes'
+          ANDROID_I_WANT_MY_TCG: ${{ inputs.software_cpu && 'yes' || 'no' }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: mvynepqulhflxtyymtzs
           CAPTURE_SCREEN_VIDEO: ${{ inputs.capture_video && '1' || '0' }}
@@ -275,9 +279,8 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disk-size: 6000M
-          # Isolate the repeated hosted KVM disconnect without changing the APK or checkpoints.
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -show-kernel -accel off
+          emulator-boot-timeout: ${{ inputs.software_cpu && 1200 || 600 }}
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -show-kernel ${{ inputs.software_cpu && '-accel off' || '' }}
           disable-animations: true
           script: bash scripts/android-emulator-run.sh apk/waouh-android-x64.apk
 
