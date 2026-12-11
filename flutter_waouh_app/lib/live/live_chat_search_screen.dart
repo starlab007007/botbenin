@@ -598,7 +598,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
                   photos: liveProductPhotos(row),
                   city: row['city']?.toString(),
                   verified: _contactAllowed(row),
-                  sourceLabel: best ? liveResultOrigin(row).label : null,
+                  sourceLabel: liveResultOrigin(row).label,
+                  observedAt: liveWaouhDateTime(row['observed_at'] ?? row['captured_at'] ?? reply?.createdAt.toIso8601String() ?? widget.startedAt.toIso8601String()),
                   contactLabel: _applicationSource(row)!=null&&journey(row)=='opportunity'
                       ? 'Portail de l’annonceur'
                       : !_contactAllowed(row)
