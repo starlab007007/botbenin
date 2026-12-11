@@ -32,3 +32,9 @@ Mesures SQL en production, par EXPLAIN ANALYZE sur deux lectures ciblées de vin
 ## Recette BIC du 11 décembre à 8 h 35 au Bénin
 
 Le formulaire Flutter a envoyé la demande et le serveur a retourné l’annonce interne BIC à Parakou à 300 F CFA. La session correspondait au vendeur. Le filtre d’achat exclut désormais tous les profils du même compte pour les annonces internes et conserve l’annonce pour le compte acheteur. Le contrôle SQL sur les deux comptes confirme cette distinction. Les libellés d’état sont traduits et les fourchettes de marché de secours basées sur le prix de l’annonce retirées. Livraison du webhook à contrôler dans le run 48739157752. La demande WhatsApp et la Deal Room entre deux comptes restent à vérifier.
+
+## Suite de la recette avec le second compte
+
+Le 11 décembre à 8 h 48 au Bénin, le compte acheteur a trouvé l’annonce dans le parcours Flutter et ouvert la Deal Room liée au compte vendeur. À 8 h 49, l’acheteur a proposé 250 F CFA et confirmé la version 1, puis a délégué le suivi à Bot. Une exécution de Bot a été enregistrée. Le prochain passage planifié était le 12 décembre à 8 h 49. La proposition est en attente de confirmation du vendeur. L’annonce est à 300 F CFA. Les notifications de l’échange ont été enregistrées côté vendeur.
+
+Le téléphone Android du second compte s’est enregistré. Firebase a accepté le push de test à 8 h 50, en une tentative. La lecture sur téléphone et le retour de connexion Google restent à vérifier. Le correctif d’exclusion de ses propres annonces et de traduction des états est passé par le déploiement Native Messaging 48739157794. Le parcours utilisateur simplifié est en validation dans la PR #247.
