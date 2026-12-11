@@ -202,6 +202,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
    {limit&&<p>{limit.label} · {money(limit.value)} · Visible uniquement par vous</p>}
    {reviewChanged?<button className="wr-primary" onClick={()=>setReview(a.version)}>Relire la version {a.version}</button>:
     <>{canAccept&&<button className="wr-primary" disabled={busy} onClick={()=>void act('accept',{version:review}).then(d=>{if(d)setReview(null);})}>Confirmer la version {review}</button>}
+    {allowed('propose')&&(!bot||!room.is_owner)&&<button disabled={busy} onClick={()=>{setReview(null);propose();}}>Contre-proposer</button>}
     {allowed('reject')&&!confirmations.mine&&<button disabled={busy} onClick={()=>void act('reject',{version:review}).then(d=>{if(d)setReview(null);})}>Refuser cette version</button>}</>}
   </section>
  </div>}

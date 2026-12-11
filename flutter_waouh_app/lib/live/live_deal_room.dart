@@ -480,6 +480,12 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
      final accepted=await act('accept',{'version':version});
      if(accepted!=null&&mounted)setState(()=>reviewVersion=null);
     },primary:true),
+    if((data['allowed_actions'] as List? ?? []).contains('propose') &&
+       (data['control_mode'] != 'bot' || data['is_owner'] != true))
+     button('Contre-proposer',() async {
+      setState(()=>reviewVersion=null);
+      await propose();
+     }),
     if((data['allowed_actions'] as List? ?? []).contains('reject'))
      button('Refuser cette version',()async{
       final result=await act('reject',{'version':version});
