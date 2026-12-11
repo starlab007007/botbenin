@@ -34,13 +34,13 @@ it('opens the existing Deal Room with the price proposal, or the application pro
   expect(offerDealRoomPath(offer('article:c'), 'opportunity')).toBe('/app/chat?fabric_id=article%3Ac&unified=1&kind=opportunity');
 });
 
-it('“Intéressé” goes to the Deal Room, “Bot” keeps the other offers as fallbacks, “Détails” opens the analysis', async () => {
+it('“Intéressé” goes to the Deal Room, “Confier à Bot” keeps the other offers as fallbacks, “Détails” opens the analysis', async () => {
   const details = vi.fn();
   await act(async () => root.render(<MemoryRouter initialEntries={['/app/nexus']}><Routes>
     <Route path="/app/nexus" element={<WaouhOfferActions result={offer('article:a')} alternates={[offer('article:a'), offer('article:b'), offer('article:c')]} onDetails={details} mode="buy" kind="purchase" requireAuth={() => true} />} />
     <Route path="/app/chat" element={<Where />} />
   </Routes></MemoryRouter>));
-  expect(button('Bot').dataset.alternates).toBe('article:b,article:c');
+  expect(button('Confier à Bot').dataset.alternates).toBe('article:b,article:c');
   await act(async () => button('Détails').click()); expect(details).toHaveBeenCalledTimes(1);
   await act(async () => button('Intéressé').click());
   expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat?fabric_id=article%3Aa&unified=1');
