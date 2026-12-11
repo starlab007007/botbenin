@@ -48,7 +48,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
   String? _promotedThreadId;
   // Reprises silencieuses tant que l'écran est ouvert (plafond 30 s entre
   // deux essais) ; chaque message envoyé relance aussi la confirmation.
-  static const int _maxSilentResolveCycles = 40;
+  static const int _maxSilentResolveCycles = 1;
   // Parcours v3 : « Poser une question » → le prochain message part au vendeur.
   bool _askMode = false;
   // Un seul appel serveur à la fois (double tap = une seule action).
@@ -187,7 +187,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
       // serveur renvoie désormais thread_id dès l'ouverture, ces reprises ne
       // servent qu'en cas de réseau lent. Les messages restent envoyables.
       if (seed != null && _automaticResolveCycles < _maxSilentResolveCycles) {
-        final repairSubmission = _automaticResolveCycles.isEven;
+        const repairSubmission = false;
         final backoff = 3 << _automaticResolveCycles;
         final delaySeconds = backoff > 30 ? 30 : backoff;
         _automaticResolveCycles += 1;
@@ -443,7 +443,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
           duration: Duration(seconds: 2),
         ),
       );
-      unawaited(_resolve(repairSubmission: true));
+      unawaited(_resolve());
       return;
     }
     final text = payload == null
@@ -732,7 +732,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              pendingThread ? 'Connexion au vendeur…' : 'Le bot négocie pour vous',
+                              pendingThread ? 'Échange à retrouver' : 'Le bot négocie pour vous',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: WaouhPalette.muted, fontSize: 10.5, fontWeight: FontWeight.w700),
@@ -753,27 +753,16 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: const Color(0xFFD9E7FF)),
                       ),
-                      child: const Row(
-                        children: [
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2.2),
-                          ),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'WAOUH relie cette fiche au vendeur et sécurise le fil. Les actions s’activent automatiquement dès que le Deal Room canonique est prêt.',
-                              style: TextStyle(
-                                color: Color(0xFF31527A),
-                                fontSize: 11.5,
-                                height: 1.3,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (_resolving) const LinearProgressIndicator(),
+                        Text(_resolveError == null
+                            ? 'Recherche de votre échange existant…'
+                            : 'Cet échange n’a pas encore été relié. Aucun accord n’est enregistré.'),
+                        if (_resolveError != null) ...[
+                          FilledButton(onPressed: _resolving ? null : () => _resolve(), child: const Text('Retrouver mon échange')),
+                          TextButton(onPressed: () => context.go('/app/chat'), child: const Text('Retour au chat et aux résultats')),
                         ],
-                      ),
+                      ]),
                     ),
                   if (_controller.matchHasMore(match))
                     Padding(

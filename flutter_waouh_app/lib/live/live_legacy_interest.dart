@@ -213,48 +213,11 @@ Future<void> openLiveInterestedDiscussion(
   BuildContext context,
   NexusDiscoveryItem item,
 ) async {
-  if (item.fabricId.startsWith('article:') ||
-      item.fabricId.startsWith('catalog:')) {
-    context.push(Uri(path: '/app/chat/room', queryParameters: {
-      'fabric_id': item.fabricId,
-      'unified': '1',
-    }).toString());
-    return;
+  if (item.fabricId.trim().isEmpty) {
+    throw const LiveLegacyInterestException('Annonce indisponible. Revenez aux résultats.');
   }
-  if (item.fabricId.startsWith('external:')) {
-    if (await openLiveExternalInterest(context, item)) return;
-    throw const LiveLegacyInterestException(
-      'Cet échange est momentanément indisponible. Réessayez.',
-    );
-  }
-  final response = await context.read<LiveWaouhController>().sendCommerceAction(
-    {
-      'action': 'open_deal',
-      'source_id': item.fabricId.split(':').last,
-      'source': 'results_interested',
-    },
-  );
-  final articleId = '${response?['article_id'] ?? ''}'.trim();
-  final threadId = '${response?['thread_id'] ?? ''}'.trim();
-  if (response?['ok'] != true || articleId.isEmpty || threadId.isEmpty) {
-    throw const LiveLegacyInterestException(
-      'Cet échange n’a pas pu être ouvert. Réessayez.',
-    );
-  }
-  if (!context.mounted) return;
-  await showLiveInterestedMatch(
-    context,
-    LiveMatch(
-      key: liveMatchKey(articleId, 'buyer', null, threadId),
-      articleId: articleId,
-      role: 'buyer',
-      title: item.title,
-      lastAt: DateTime.now(),
-      threadId: threadId,
-      negotiationId: response?['negotiation_id']?.toString(),
-      price: item.priceMin ?? item.priceMax,
-      city: item.city,
-      photoUrls: item.photoUrls,
-    ),
-  );
+  context.push(Uri(path: '/app/chat/room', queryParameters: {
+    'fabric_id': item.fabricId,
+    'unified': '1',
+  }).toString());
 }

@@ -23,6 +23,7 @@ migrations = [
     ('20261127171000', 'waouh_room_autonomy_atomic'),
     ('20261128100000', 'waouh_autonomous_commerce'),
     ('20261128120000', 'waouh_agreement_decision'),
+    ('20261211215400', 'waouh_room_quote_request'),
 ]
 for version, name in migrations:
     sql = Path(f'supabase/migrations/{version}_{name}.sql').read_text()

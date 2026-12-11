@@ -9,7 +9,7 @@ await db.exec(`create role anon;create role authenticated;create role service_ro
 create function public.waouh_module_policy(uuid) returns table(module_key text,visible boolean,access_enabled boolean,automation_enabled boolean) language sql as $$select k,true,true,true from unnest(array['nexus','missions','avatar']) k$$;
 create table public.waouh_users(id uuid primary key,auth_user_id uuid);create table public.waouh_avatar_prefs(auth_user_id uuid,autonomy_settings jsonb);create table public.waouh_articles(id uuid primary key,seller_id uuid,status text);
 create table public.waouh_notifications(user_id uuid,notification_type text,article_id uuid,photos text[],payload jsonb,channel text,delivery_status text,dedupe_key text unique);`);
-for(const f of ['20261024095753_waouh_convergence.sql','20261024103115_waouh_convergence_group_quote_guard.sql','20261029214830_waouh_business_journey.sql','20261030075851_waouh_atomic_interest.sql','20261104082300_waouh_unified_deal_rooms.sql','20261104105439_waouh_room_followup_resume_cooldown.sql','20261104111700_waouh_room_progressive_guidance.sql','20261106130900_waouh_receipt_mutual_proof.sql','20261106190000_waouh_room_guidance_restore_and_agreement_lock.sql','20261106200000_waouh_opportunity_outcome.sql','20261106220000_waouh_room_external_owner.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+f,import.meta.url),'utf8'));
+for(const f of ['20261024095753_waouh_convergence.sql','20261024103115_waouh_convergence_group_quote_guard.sql','20261029214830_waouh_business_journey.sql','20261030075851_waouh_atomic_interest.sql','20261104082300_waouh_unified_deal_rooms.sql','20261104105439_waouh_room_followup_resume_cooldown.sql','20261104111700_waouh_room_progressive_guidance.sql','20261106130900_waouh_receipt_mutual_proof.sql','20261106190000_waouh_room_guidance_restore_and_agreement_lock.sql','20261106200000_waouh_opportunity_outcome.sql','20261106220000_waouh_room_external_owner.sql','20261211215400_waouh_room_quote_request.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+f,import.meta.url),'utf8'));
 const owner='00000000-0000-4000-8000-000000000001',seller='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-8000-000000000003',article='00000000-0000-4000-8000-000000000004';
 for(const id of [owner,seller,other])await db.query('insert into auth.users values($1)',[id]);
 await db.query('insert into public.waouh_users values($1,$1)',[seller]);await db.query("insert into public.waouh_articles values($1,$2,'active')",[article,seller]);
@@ -195,8 +195,15 @@ await db.exec(`create table if not exists public.waouh_partners(id uuid primary 
 const partnerUser='00000000-0000-4000-8000-000000000011',partnerId='00000000-0000-4000-8000-000000000012',partnerItem='00000000-0000-4000-8000-000000000013';
 await db.query('insert into auth.users values($1)',[partnerUser]);await db.query('insert into public.waouh_partners values($1,$2)',[partnerId,partnerUser]);
 await db.query("insert into public.waouh_unified_catalog values($1,$2,'partner',true)",[partnerItem,partnerId]);
-let partnerRoom=await cmd(owner,'open',{source:{...source,source_ref:'catalog:'+partnerItem},city:'Cotonou',confirmed:true});
+let partnerRoom=await cmd(owner,'open',{source:{...source,source_ref:'catalog:'+partnerItem,title:'Carreaux sans prix',amount:null},city:'Abomey-Calavi',confirmed:true});
 assert.equal(partnerRoom.provider_joined,true,'catalog partner with an account joins the room directly');
+const priceLessSource={...source,source_ref:'catalog:'+partnerItem,title:'Carreaux sans prix',amount:null};
+const replayPartner=await cmd(owner,'open',{source:priceLessSource,city:'Abomey-Calavi',confirmed:true});
+assert.equal(replayPartner.deal_room_id,partnerRoom.deal_room_id,'repeat interest resumes the existing room');
+assert.equal(replayPartner.agreement,null,'a quote request must not fabricate an agreement');
+assert.equal(replayPartner.messages.length,1,'retry must not duplicate the first message');
+assert.match(replayPartner.messages[0].text,/préciser le prix/);
+
 assert.ok((await cmd(partnerUser,'get',{deal_room_id:partnerRoom.deal_room_id})).allowed_actions.includes('propose'));
 // Interlocuteur extérieur (compte technique) : agit comme un vendeur, seulement sur son échange.
 const guest='00000000-0000-4000-8000-0000000ae01e';

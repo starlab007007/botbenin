@@ -91,7 +91,13 @@ export function WaouhDelegateButton({ result, mode, articleId, discoveryKind, ma
       ...(mode === "sell" ? { price_floor: draft.limit } : {}),
       ...(cascade.length ? { cascade_candidates: cascade, cascade_step: 1, cascade_max_steps: 1 + cascade.length } : {}),
     };
-    await roomCall("delegate", { deal_room_id: opened.deal_room_id, mandate_revision: opened.mandate_revision ?? 0, confirmed: true, rules });
+    try {
+      await roomCall("delegate", { deal_room_id: opened.deal_room_id, mandate_revision: opened.mandate_revision ?? 0, confirmed: true, rules });
+    } catch (err) {
+      // Do not lose a room already created, or open another room on retry.
+      navigate(`/app/chat?room_id=${encodeURIComponent(opened.deal_room_id)}&mandate_failed=1`);
+      throw err;
+    }
     setRoomId(opened.deal_room_id);
     setDone(true);
     onHandled?.();

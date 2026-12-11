@@ -108,6 +108,7 @@ class WaouhOfferCard extends StatelessWidget {
     this.verified = false,
     this.contactLabel,
     this.sourceLabel,
+    this.observedAt,
     this.best = false,
     this.own = false,
     this.busy = false,
@@ -126,7 +127,7 @@ class WaouhOfferCard extends StatelessWidget {
   final String? photo;
   final List<String> photos;
   final Map<String,String> priorityFacts;
-  final String? city, contactLabel, sourceLabel;
+  final String? city, contactLabel, sourceLabel, observedAt;
   final bool verified, best, own, busy;
   final VoidCallback? onWant;
   final VoidCallback? onBot;
@@ -175,21 +176,25 @@ class WaouhOfferCard extends StatelessWidget {
                 ],
               ]),
               const SizedBox(height: 12),
-              if(priorityFacts.isNotEmpty) ...[
-                LayoutBuilder(builder:(context,constraints)=>Wrap(spacing:6,runSpacing:6,children:[for(final f in priorityFacts.entries) SizedBox(width:(constraints.maxWidth-6)/2,child:Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFFF7F5FC),borderRadius:BorderRadius.circular(11)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(f.key,style:const TextStyle(fontSize:10,color:Color(0xFF746B86))),const SizedBox(height:3),Text(f.value,style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:f.value=='À confirmer'?const Color(0xFF746B86):_ink))])))])),
-                const SizedBox(height:12),
+              if (observedAt != null) Text(observedAt!, style: const TextStyle(fontSize:11,color:_muted)),
+              if (priorityFacts.isNotEmpty) ...[
+                Text(priorityFacts.entries.where((f)=>f.key!='Localisation'&&f.key!='Source').take(2).map((f)=>'${f.key} : ${f.value}').join(' · '),
+                     maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:_muted)),
+                const SizedBox(height:10),
               ],
               if (own)
                 const Text('Votre annonce', style: TextStyle(fontWeight: FontWeight.w800, color: _muted))
               else
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch,children: [
+                  if (onWant == null && onBot == null) const Text('Contact indisponible pour cette annonce. Choisissez une autre piste.', style: TextStyle(color: _muted)),
+                  if (onWant != null && onBot != null) const Padding(padding:EdgeInsets.only(bottom:6),child:Text('Choisissez comment poursuivre',style:TextStyle(fontSize:12,fontWeight:FontWeight.w600,color:_muted))),
                   if (onWant != null) SizedBox(
                       height: 52,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF3EFFF), foregroundColor: const Color(0xFF281753), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
                         onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant!(); },
-                        icon: const Icon(Icons.favorite_rounded),
-                        label: Text(actionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: Text(actionLabel, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                       ),
                   ),
                   if (onBot != null) ...[
@@ -205,6 +210,7 @@ class WaouhOfferCard extends StatelessWidget {
                     ),
                   ],
                 ]),
+              if (onDetails != null) Align(alignment:Alignment.center,child:TextButton(onPressed:onDetails,child:const Text('Détails de la fiche'))),
             ]),
           ),
         ]),
@@ -234,14 +240,14 @@ class _PremiumOfferPhotosState extends State<_PremiumOfferPhotos> {
     final active = index.clamp(0, photos.length - 1).toInt();
     return Column(children: [
       Stack(alignment: Alignment.center,children: [
-        AspectRatio(aspectRatio: 16/10,child: ColoredBox(color: const Color(0xFFF7F5FA),child: Semantics(label: '${widget.title} — photo ${active+1}',image:true,child: Image.network(photos[active],fit:BoxFit.contain,errorBuilder: (_,__,___)=>const Center(child: Icon(Icons.image_not_supported_outlined,color: Color(0xFF9489A7),size:32)))))),
+        AspectRatio(aspectRatio: 16/7,child: ColoredBox(color: const Color(0xFFF7F5FA),child: Semantics(label: '${widget.title} — photo ${active+1}',image:true,child: Image.network(photos[active],fit:BoxFit.contain,errorBuilder: (_,__,___)=>const Center(child: Icon(Icons.image_not_supported_outlined,color: Color(0xFF9489A7),size:32)))))),
         if (photos.length>1) ...[
           Positioned(left:4,child: IconButton.filledTonal(tooltip:'Photo précédente',onPressed:()=>setState(()=>index=(active+photos.length-1)%photos.length),icon:const Icon(Icons.chevron_left))),
           Positioned(right:4,child: IconButton.filledTonal(tooltip:'Photo suivante',onPressed:()=>setState(()=>index=(active+1)%photos.length),icon:const Icon(Icons.chevron_right))),
           Positioned(top:8,right:8,child: Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:const Color(0xDD221735),borderRadius:BorderRadius.circular(20)),child:Text('${active+1} / ${photos.length}',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)))),
         ],
       ]),
-      if (photos.length>1) SizedBox(height:60,child: ListView.separated(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),itemCount:photos.length,separatorBuilder:(_,__)=>const SizedBox(width:6),itemBuilder:(context,i)=>Semantics(button:true,selected:i==active,label:'Afficher la photo ${i+1}',child:InkWell(onTap:()=>setState(()=>index=i),child:Container(width:44,decoration:BoxDecoration(border:Border.all(color:i==active?const Color(0xFF6334CF):Colors.transparent,width:2),borderRadius:BorderRadius.circular(9)),clipBehavior:Clip.antiAlias,child:Image.network(photos[i],fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.image_not_supported_outlined,size:18))))))),
+      if (photos.length>1) SizedBox(height:44,child: ListView.separated(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),itemCount:photos.length,separatorBuilder:(_,__)=>const SizedBox(width:6),itemBuilder:(context,i)=>Semantics(button:true,selected:i==active,label:'Afficher la photo ${i+1}',child:InkWell(onTap:()=>setState(()=>index=i),child:Container(width:44,decoration:BoxDecoration(border:Border.all(color:i==active?const Color(0xFF6334CF):Colors.transparent,width:2),borderRadius:BorderRadius.circular(9)),clipBehavior:Clip.antiAlias,child:Image.network(photos[i],fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.image_not_supported_outlined,size:18))))))),
     ]);
   }
 }

@@ -1132,7 +1132,33 @@ Deno.serve(async (req) => {
 
     // Persist incoming
     const inboundArticleId: string | null = clientMeta?.article_id ?? null;
-    const { data: inboundRow } = await sb.from("waouh_messages").insert({
+    // An old client may replay the same interest while waiting for its thread.
+    // Reuse only the authenticated caller's own recorded message; never rerun
+    // side effects or disclose another actor's message on a global key collision.
+    const inboundKey = typeof clientMeta?.idempotency_key === "string" ? clientMeta.idempotency_key.trim() : "";
+    const recoverInbound = async (): Promise<Response | null> => {
+      if (!inboundKey) return null;
+      const { data: prior, error: lookupError } = await sb.from("waouh_messages")
+        .select("id,thread_id,article_id,text,meta")
+        .eq("user_id", user.id).eq("direction", "in")
+        .eq("meta->>idempotency_key", inboundKey).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!prior) return null;
+      const sameText = prior.text === (text || "(image)") &&
+        (!inboundArticleId || prior.article_id === inboundArticleId) &&
+        (!clientMeta?.catalog_id || prior.meta?.catalog_id === clientMeta.catalog_id);
+      const hasThread = sameText && Boolean(prior.thread_id);
+      return new Response(JSON.stringify(hasThread
+        ? { ok: true, replayed: true, thread_id: prior.thread_id, article_id: prior.article_id, user_id: user.id }
+        : { ok: false, error: "request_already_recorded" }), {
+        status: hasThread ? 200 : 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    };
+    if (inboundKey) {
+      const replay = await recoverInbound();
+      if (replay) return replay;
+    }
+    const { data: inboundRow, error: inboundError } = await sb.from("waouh_messages").insert({
       conversation_id: convId,
       user_id: user.id, channel, direction: "in", text: text || "(image)",
       web_session_id: sessionId, phone_number: phone,
@@ -1141,6 +1167,16 @@ Deno.serve(async (req) => {
       thread_id: clientMeta?.thread_id ?? null,
       meta: { ...clientMeta, to_phone: toPhone || WAOUH_BUSINESS_PHONE, session: wahaSession },
     }).select("id").maybeSingle();
+    if (inboundError) {
+      if (inboundKey && inboundError.code === "23505") {
+        const replay = await recoverInbound();
+        if (replay) return replay;
+        return new Response(JSON.stringify({ ok: false, error: "request_already_recorded" }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      throw inboundError;
+    }
     const inboundMessageId: string | null = inboundRow?.id ?? null;
 
     // Central WhatsApp uses the same scoped external exchange before generic chat routing.

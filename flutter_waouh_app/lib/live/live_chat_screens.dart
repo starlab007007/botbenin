@@ -13,6 +13,7 @@ import 'live_avatar_guide.dart';
 import 'live_commerce_action_client.dart';
 import 'live_controller.dart';
 import 'live_chat_search_screen.dart';
+import 'live_room_entry.dart';
 import 'live_commerce_agent_ui.dart';
 import 'live_guest_action_gate.dart';
 import 'live_guided_ask.dart';
@@ -315,6 +316,19 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     }
 
     if (text.isEmpty && files.isEmpty) return;
+
+    // A result selection is a navigation intent, not a second chat message.
+    // Existing thread actions and explicit offers retain their historical path.
+    final fabric = interested && files.isEmpty && liveText(meta['thread_id']).isEmpty
+        && meta['offer_price'] == null && meta['initial_offer_amount'] == null
+        ? liveRoomFabric(meta) : null;
+    if (fabric != null) {
+      setState(() { composer.clear(); pendingMeta = const {}; });
+      await context.push(Uri(path: '/app/chat/room', queryParameters: {
+        'fabric_id': fabric, 'unified': '1',
+      }).toString());
+      return;
+    }
 
     if (interested) _interestInFlight = true;
     final prepared = interested
