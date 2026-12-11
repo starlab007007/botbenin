@@ -215,7 +215,10 @@ Future<void> openLiveInterestedDiscussion(
 ) async {
   if (item.fabricId.startsWith('article:') ||
       item.fabricId.startsWith('catalog:')) {
-    await openLiveLegacyInterest(context, item);
+    context.push(Uri(path: '/app/chat/room', queryParameters: {
+      'fabric_id': item.fabricId,
+      'unified': '1',
+    }).toString());
     return;
   }
   if (item.fabricId.startsWith('external:')) {

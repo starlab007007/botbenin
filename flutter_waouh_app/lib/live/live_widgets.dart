@@ -1,3 +1,4 @@
+import 'live_date_time.dart';
 import 'live_product_presentation.dart';
 import 'convergence/live_convergence_contract.dart';
 import 'convergence/live_convergence_screen.dart';
@@ -3624,10 +3625,7 @@ class _LivePremiumMessageContent extends StatelessWidget {
   }
 }
 
-String _stamp(DateTime value) {
-  final local = value.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-}
+String _stamp(DateTime value) => liveWaouhDateTime(value) ?? 'Date indisponible';
 
 class LiveAttachmentStrip extends StatelessWidget {
   const LiveAttachmentStrip(

@@ -12,6 +12,7 @@ import 'live_seller_brief.dart';
 import 'live_waouh_flow_ui.dart';
 import 'live_priority_facts.dart';
 import 'live_discovery_origin.dart';
+import 'live_date_time.dart';
 import 'live_deal_room.dart' show LiveDealRoomService, botRoomDefaultRules, roomError;
 import 'live_guided_ask.dart';
 import 'live_models.dart';
@@ -660,6 +661,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
         children: [
           LiveSearchChips(city: _goalFacts.city, budget: _goalFacts.budget),
           if ((_goalFacts.city ?? '').trim().isNotEmpty || _goalFacts.budget != null) const SizedBox(height: 10),
+          Text('${revealed ? 'Résultats reçus' : 'Recherche lancée'} · ${liveWaouhDateTime(reply?.createdAt ?? widget.startedAt)}', style: Theme.of(context).textTheme.bodySmall),
           WaouhStepBar(step: revealed && rows.isNotEmpty ? 2 : 1),
           const SizedBox(height: 14),
           if (!revealed || rows.isEmpty) LiveReasoningFeed(

@@ -22,6 +22,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {compressImage,uploadOptions} from '@/lib/imageOptimize';
 import {getWaouhSessionId} from '@/app-mobile/hooks/useWaouhIdentity';
 import {agreementConfirmation, agreementTotal, isStaleAgreement, privateRoomLimit, staleAgreementMessage} from '@/lib/waouh/roomAgreement';
+import { waouhDateTime } from '@/lib/waouh/dateTime';
 import './deal-room.css';
 const money=(n:any)=>n==null?'Prix à préciser':`${new Intl.NumberFormat('fr-FR').format(Number(n))} F`;
 const mergeMessages=(old:any[]=[],fresh:any[]=[])=>[...new Map([...old,...fresh].map(m=>[m.id,m])).values()].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
@@ -55,7 +56,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const seen=useRef(''),roomRef=useRef<DealRoom|null>(null);roomRef.current=room;
  const [delivery,setDelivery]=useState({mode:'pickup',address:'',fee:''});
  const [terms,setTerms]=useState({amount:'',quantity:'1',scope:'',deadline:'',exclusions:'À préciser',expected_result:'',payment:''});
- const [conversationOpen,setConversationOpen]=useState(false);
+ const [conversationOpen,setConversationOpen]=useState<boolean|null>(null);
  const [outcomeNote,setOutcomeNote]=useState('');
  const [receiptNote,setReceiptNote]=useState(''),[receiptPhoto,setReceiptPhoto]=useState<string|null>(null),[receiptUploading,setReceiptUploading]=useState(false);
  const addReceiptPhoto=async(files:FileList|null)=>{const raw=files?.[0];if(!raw)return;setReceiptUploading(true);try{const file=await compressImage(raw,{maxDimension:1600,quality:0.82});const ext=(file.name.split('.').pop()||'webp').toLowerCase();const path=`web/${getWaouhSessionId()}/receipt/${crypto.randomUUID()}.${ext}`;const {error}=await supabase.storage.from('waouh-uploads').upload(path,file,uploadOptions(file.type));if(error)throw error;setReceiptPhoto(supabase.storage.from('waouh-uploads').getPublicUrl(path).data.publicUrl);}catch{setError('Photo non ajoutée. Réessayez avec une autre photo.');}finally{setReceiptUploading(false);}};
@@ -65,7 +66,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const privacyOwner=useRef(user?.id);
  useEffect(()=>{if(privacyOwner.current===user?.id)return;privacyOwner.current=user?.id;setRooms([]);setDetail(null);setBudget('');setIssue('');setRules({mode:'autonomous',budget_max:'',price_floor:'',initial_offer:'',duration_hours:72,max_followups:1,active_start:'08:00',active_end:'20:00'});},[user?.id]);
  const load=useCallback(async()=>{if(pending.current)return;const owner=dataOwner.current,v=generation.current;try{const d=await roomCall(id?'get':'list',id?{deal_room_id:id,since:seen.current}:{});if(owner!==dataOwner.current||v!==generation.current)return;setError('');if(id&&d.unchanged)return;if(id)seen.current=String(d.hash||'');if(id)setRoom(previous=>({...d,messages:mergeMessages(previous?.deal_room_id===d.deal_room_id?previous.messages:[],d.messages)}));else setRooms(d.rooms||[]);}catch(e){if(owner===dataOwner.current)setError(roomError(e));}},[id]);
- useEffect(()=>{generation.current++;setReview(null);setRoom(null);setResults([]);setError('');setPanel(delegateIntent.current?'mandate':'');setConversationOpen(false);delegateIntent.current=false;setMessage('');if(!user||entering)return;seen.current='';void load();let t=0;const tick=()=>{t=window.setTimeout(()=>{if(document.visibilityState==='visible')void load();tick();},pollDelay(roomRef.current));};tick();const focus=()=>void load();window.addEventListener('focus',focus);return()=>{generation.current++;window.clearTimeout(t);window.removeEventListener('focus',focus);};},[user?.id,id,entering,load]);
+ useEffect(()=>{generation.current++;setReview(null);setRoom(null);setResults([]);setError('');setPanel(delegateIntent.current?'mandate':'');setConversationOpen(null);delegateIntent.current=false;setMessage('');if(!user||entering)return;seen.current='';void load();let t=0;const tick=()=>{t=window.setTimeout(()=>{if(document.visibilityState==='visible')void load();tick();},pollDelay(roomRef.current));};tick();const focus=()=>void load();window.addEventListener('focus',focus);return()=>{generation.current++;window.clearTimeout(t);window.removeEventListener('focus',focus);};},[user?.id,id,entering,load]);
  useEffect(()=>{const fabric=params.get('fabric_id');if(id||!fabric||!user)return;let alive=true;const owner=user.id;void roomCall('open',{fabric_id:fabric,...(params.get('sale_article_id')?{sale_article_id:params.get('sale_article_id')}:{}),confirmed:params.get('delegate')!=='1'}).then(d=>{if(alive&&dataOwner.current===owner){delegateIntent.current=params.get('delegate')==='1';setRoom(d);setParams({room_id:d.deal_room_id,},{replace:true});}}).catch(e=>{if(alive)setError(roomError(e));});return()=>{alive=false;};},[id,user?.id,params,setParams,retryOpen]);
  useEffect(()=>{if(!room)return;const uid=user?.id;const key=`waouh.room.draft:${uid}:${room.deal_room_id}`;setMessage(sessionStorage.getItem(key)||'');},[room?.deal_room_id,user?.id]);
  useEffect(()=>{const component=params.get('component_id');if(id||!component||!user)return;let alive=true;void roomCall('adopt',{component_id:component}).then(d=>{if(alive)setParams({room_id:d.deal_room_id},{replace:true});}).catch(e=>{if(alive)setError(roomError(e));});return()=>{alive=false;};},[id,user?.id,params,setParams,retryOpen]);
@@ -128,7 +129,10 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const serviceOffer=room?.kind==='service'||room?.kind==='project';
  const activeRoom=!!(id||entering);
  const lastMessage=room?.messages?.at(-1);
- const openConversation=conversationOpen || !guide;
+ const openConversation=conversationOpen ?? (!bot || !room?.is_owner);
+ const lastEvent=room?.events?.at(-1);
+ const activityAt=waouhDateTime(lastMessage?.created_at ?? lastEvent?.created_at ?? room?.updated_at);
+ const nextAt=bot?waouhDateTime(room?.next_run_at):null;
  const leave=()=>{if(onBack){onBack();return;}setParams({});};
  return <main className={activeRoom?'wr wr-immersive':'wr'}>
  <header className="wr-topbar">
@@ -149,10 +153,10 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  {!user&&<p>Connectez-vous pour conserver vos échanges.</p>}<h2>Mes échanges</h2>{rooms.map(r=><button className="wr-card" key={r.deal_room_id} onClick={()=>setParams({room_id:r.deal_room_id})}>{r.title} →</button>)}
  </>:room?<><section className="wr-room-hero">
   {room.product?.photos?.[0]&&<img className="wr-room-image" src={room.product.photos[0]} alt="" />}
-  <div><h1>{room.title}</h1>{room.city&&<p>{room.city}</p>}</div>
+  <div><h1>{room.title}</h1><p>{[room.city,bot?'Bot mène l’échange':'Vous menez l’échange',activityAt&&`Activité ${activityAt}`].filter(Boolean).join(' · ')}</p></div>
   {(a||room.price!=null)&&<div className="wr-room-amount"><strong>{money(a?agreementTotal(room).amount:room.price)}</strong><small>{a?'Total':'Prix affiché'}</small></div>}
  </section>
- <WaouhRoomJourney flow={flow} guide={guide} busy={busy} canReview={!!canAccept} onAction={guideAction}/>
+ <WaouhRoomJourney flow={flow} guide={guide} busy={busy} canReview={!!canAccept} onAction={guideAction} nextAt={nextAt}/>
  {(a?.status==='proposed'||!guide&&a?.status==='accepted')&&<section className="wr-compact-agreement" aria-live="polite">
   <span>{a.status==='accepted'?'Accord confirmé':'Accord'}</span>
   <small>{confirmations.count} confirmation{confirmations.count===1?'':'s'} sur 2</small>
@@ -161,8 +165,8 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  {a?.status==='accepted'&&a.terms?.delivery_mode==='delivery'&&<div className="wr-delivery-box" role="status"><ol className="wr-steps" aria-label="Avancement de la livraison">{[['assigned','Livreur assigné'],['picked_up','En route'],['delivered','Livré']].map(([k,l],i)=><li key={k} data-on={['assigned','picked_up','delivered'].indexOf(dlv?.status||'')>=i}>{l}</li>)}</ol>{!dlv||dlv.status==='none'||dlv.status==='pending'?<p>Un livreur va être assigné automatiquement.</p>:dlv.status==='assigned'?<p>Livreur assigné{dlv.courier_name?` : ${dlv.courier_name}`:''}. {dlv.is_buyer?'Donnez-lui le code à la remise.':'Remettez-lui l’article.'}</p>:dlv.status==='picked_up'?<p>Commande en route.</p>:<p>Livré.</p>}{dlv?.code&&<p className="wr-code">Code de remise <b>{dlv.code}</b></p>}</div>}
  {room.is_owner&&bot&&!room.closed&&guide?.action!=='takeover'&&<button className="wr-quiet" disabled={busy} onClick={()=>void act('takeover',{mandate_revision:room.mandate_revision})}>Reprendre la main</button>}
  <details className="wr-disclosure wr-conversation" open={openConversation} onToggle={e=>{if(guide)setConversationOpen(e.currentTarget.open);}}>
-  <summary>Conversation{lastMessage&&!openConversation&&guide?.status!=='completed'&&<small>{lastMessage.text}</small>}</summary>
- {room.message_cursor&&<button disabled={busy} onClick={()=>void roomCall('get',{deal_room_id:id,before_message:room.message_cursor}).then(d=>setRoom(current=>current?.deal_room_id===d.deal_room_id?{...current,message_cursor:d.message_cursor,messages:mergeMessages(d.messages,current.messages)}:current)).catch(()=>setError('Historique momentanément indisponible.'))}>Messages précédents</button>}<div className="wr-messages" aria-live="polite">{room.messages?.map((m:any)=><article className={m.mine?'mine':''} key={m.id}><small>{m.author_kind==='bot'?'Bot · représente le demandeur':m.mine?'Vous':'Interlocuteur'}</small><p>{m.text}</p></article>)}</div>
+  <summary>Conversation{lastMessage&&!openConversation&&guide?.status!=='completed'&&<small>{waouhDateTime(lastMessage.created_at)&&`${waouhDateTime(lastMessage.created_at)} · `}{lastMessage.text}</small>}</summary>
+ {room.message_cursor&&<button disabled={busy} onClick={()=>void roomCall('get',{deal_room_id:id,before_message:room.message_cursor}).then(d=>setRoom(current=>current?.deal_room_id===d.deal_room_id?{...current,message_cursor:d.message_cursor,messages:mergeMessages(d.messages,current.messages)}:current)).catch(()=>setError('Historique momentanément indisponible.'))}>Messages précédents</button>}<div className="wr-messages" aria-live="polite">{room.messages?.map((m:any)=><article className={m.mine?'mine':''} key={m.id}><small>{m.author_kind==='bot'?'Bot · représente le demandeur':m.mine?'Vous':'Interlocuteur'}{m.created_at&&waouhDateTime(m.created_at)&&<> · <time dateTime={m.created_at}>{waouhDateTime(m.created_at)}</time></>}</small><p>{m.text}</p></article>)}</div>
  {allowed('message')&&(!bot||!room.is_owner)&&<form className="wr-composer" onSubmit={e=>{e.preventDefault();void act('message',{text:message}).then(d=>{if(d){setMessage('');sessionStorage.removeItem(`waouh.room.draft:${user.id}:${id}`);}});}}><label><span className="sr-only">Votre message</span><textarea id="wr-message" placeholder="Votre message" rows={1} value={message} maxLength={2000} onChange={e=>{setMessage(e.target.value);sessionStorage.setItem(`waouh.room.draft:${user.id}:${id}`,e.target.value);}}/></label><button className="wr-primary" aria-label="Envoyer" disabled={busy||!message.trim()}><ArrowUp size={18}/><span className="sr-only">Envoyer</span></button></form>}
  </details>
  <details className="wr-disclosure">
@@ -198,6 +202,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
    {limit&&<p>{limit.label} · {money(limit.value)} · Visible uniquement par vous</p>}
    {reviewChanged?<button className="wr-primary" onClick={()=>setReview(a.version)}>Relire la version {a.version}</button>:
     <>{canAccept&&<button className="wr-primary" disabled={busy} onClick={()=>void act('accept',{version:review}).then(d=>{if(d)setReview(null);})}>Confirmer la version {review}</button>}
+    {allowed('propose')&&(!bot||!room.is_owner)&&<button disabled={busy} onClick={()=>{setReview(null);propose();}}>Contre-proposer</button>}
     {allowed('reject')&&!confirmations.mine&&<button disabled={busy} onClick={()=>void act('reject',{version:review}).then(d=>{if(d)setReview(null);})}>Refuser cette version</button>}</>}
   </section>
  </div>}
