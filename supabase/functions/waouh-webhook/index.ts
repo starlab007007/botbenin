@@ -1909,6 +1909,14 @@ Deno.serve(async (req) => {
           return `*${idx}. ${p.titre}*\n💰 *${priceTxt}*\n🏙️ ${loc}${photoLine}\n✅ Partenaire vérifié`;
         }).join(`\n\n${waouhSep}\n\n`);
         // Extras calculés dans la boucle officielle et réutilisés par les fiches
+        const conditionLabels: Record<string, string> = {
+          new: "Neuf",
+          like_new: "Comme neuf",
+          good: "Bon état",
+          fair: "État correct",
+          used: "D’occasion",
+          refurbished: "Reconditionné",
+        };
         const officialExtras: Record<number, { market_line: string; dist_km: number | null }> = {};
         // Liste officielle (chat) — avec analyse marché IA + distance live
         const officialList = (await Promise.all(matchesTop.map(async (m: any, i: number) => {
@@ -1947,7 +1955,7 @@ Deno.serve(async (req) => {
             } catch {}
           }
           officialExtras[idx] = { market_line: marketLine.replace(/^\n/, "").trim(), dist_km: distKmOfficial };
-          return `*${idx}. ${m.title}*\n💰 *${fmt(m.price)}*\n🏙️ ${m.city ?? "?"} · ${m.condition === "new" ? "Neuf" : m.condition === "used" ? "D’occasion" : m.condition === "refurbished" ? "Reconditionné" : "État à vérifier"}${distLine}${photoLine}${marketLine}`;
+          return `*${idx}. ${m.title}*\n💰 *${fmt(m.price)}*\n🏙️ ${m.city ?? "?"} · ${conditionLabels[m.condition] ?? "État à vérifier"}${distLine}${photoLine}${marketLine}`;
         }))).join(`\n\n${waouhSep}\n\n`);
 
         const radarList = radarTop.map((r: any, i: number) => {
