@@ -146,7 +146,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   if(st=='proposed'||r['control_mode']=='bot'&&st!='accepted')return const Duration(seconds:3);
   return const Duration(seconds:10);
  }
- void schedulePoll(){timer?.cancel();timer=Timer(pollDelay(),(){if(!mounted)return;if(roomId!=null&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)unawaited(load());schedulePoll();});}
+ void schedulePoll(){timer?.cancel();timer=Timer(pollDelay(),(){if(!mounted)return;if((roomId!=null||(widget.fabricId==null&&widget.componentId==null))&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)unawaited(load());schedulePoll();});}
  static const termLabels={'amount':'Prix','quantity':'Quantité','scope':'Périmètre','deadline':'Remise / délai','exclusions':'Exclusions','expected_result':'Résultat attendu','payment':'Paiement','delivery_mode':'Remise','delivery_address':'Adresse de livraison','delivery_fee':'Frais de livraison'};
  String termValue(String k,Object? v){if(k=='delivery_mode')return v=='delivery'?'Livraison par un livreur':'Retrait en main propre';if(k=='delivery_fee')return money(v);return '$v';}
 
@@ -158,7 +158,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  void skipReason(){reasonTimer?.cancel();reasonTimer=null;setState((){reasonShown.addAll(reasonQueue);reasonQueue.clear();});}
  @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;conversationOpen=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
  @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
- @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed&&roomId!=null)unawaited(load());}
+ @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed&&(roomId!=null||(widget.fabricId==null&&widget.componentId==null)))unawaited(load());}
  Future<void> load() async {
   if(busy||refreshing)return;if(owner==null){if(mounted)setState(()=>error=roomError(StateError('authentication_required')));return;}refreshing=true;final v=generation;
   try{
