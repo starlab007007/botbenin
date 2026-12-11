@@ -160,7 +160,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed&&roomId!=null)unawaited(load());}
  Future<void> load() async {
-  if(busy||refreshing||owner==null)return;refreshing=true;final v=generation;
+  if(busy||refreshing)return;if(owner==null){if(mounted)setState(()=>error=roomError(StateError('authentication_required')));return;}refreshing=true;final v=generation;
   try{
    final data=roomId!=null
     ? await api.call('get',{'deal_room_id':roomId,'since':seen})
