@@ -43,8 +43,8 @@ it('“Intéressé” goes to the Deal Room, “Confier à Bot” keeps the othe
   expect(button('Confier à Bot').dataset.alternates).toBe('article:b,article:c');
   await act(async () => button('Détails').click()); expect(details).toHaveBeenCalledTimes(1);
   await act(async () => button('Intéressé').click());
-  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat?fabric_id=article%3Aa&unified=1');
-  expect(interest.open).not.toHaveBeenCalled();
+  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat');
+  expect(interest.open).toHaveBeenCalledTimes(1);
 });
 
 it('asks to sign in instead of opening the Deal Room when signed out', async () => {
@@ -54,7 +54,7 @@ it('asks to sign in instead of opening the Deal Room when signed out', async () 
     <Route path="/app/chat" element={<Where />} />
   </Routes></MemoryRouter>));
   await act(async () => button('Intéressé').click());
-  expect(auth).toHaveBeenCalledWith('/app/chat?fabric_id=article%3Aa&unified=1');
+  expect(auth).toHaveBeenCalledWith('/app/chat?fabric_id=article%3Aa&offer=50000');
   expect(host.querySelector('[data-testid=where]')).toBeNull();
 });
 

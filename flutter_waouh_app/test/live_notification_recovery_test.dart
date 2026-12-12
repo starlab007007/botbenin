@@ -4,13 +4,13 @@ import 'package:waouh_app_native/live/live_push_service.dart';
 
 void main() {
   const room = '12345678-1234-4234-8234-123456789abc';
-  const old = '/app/chat?room_id=$room';
-  const canonical = '/app/chat/room?room_id=$room';
+  const old = '/app/chat/room?room_id=$room';
+  const canonical = '/app/chat?room_id=$room';
 
   test('legacy Smart Reply and Cascade routes open the exact room', () {
     expect(canonicalWaouhRoomRoute(Uri.parse(old)), canonical);
     expect(normalizeWaouhNextRoute(old), canonical);
-    expect(requiresWaouhAuthentication(Uri.parse(canonical).path), isTrue);
+    expect(requiresWaouhChatTargetAuthentication(Uri.parse(canonical)), isTrue);
     expect(canonicalWaouhRoomRoute(Uri.parse(canonical)), isNull);
     expect(canonicalWaouhRoomRoute(Uri.parse('/app/chat')), isNull);
     expect(canonicalWaouhRoomRoute(Uri.parse('/app/chat?room_id=')), isNull);

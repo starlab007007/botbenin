@@ -70,3 +70,6 @@ String? canonicalWaouhRoomRoute(Uri uri) {
   }
   return null;
 }
+
+/// Query selectors refer to private discussions although the chat landing is public.
+bool requiresWaouhChatTargetAuthentication(Uri uri) => uri.path == '/app/chat' && uri.queryParameters.keys.any(const {'room_id','fabric_id','component_id','match_key','bot'}.contains);

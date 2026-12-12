@@ -169,7 +169,7 @@ GoRouter _router(legacy.AuthController auth) => GoRouter(
     if (canonicalRoom != null) return canonicalRoom;
     final path = state.uri.path;
     final isAuthRoute = path.startsWith('/app/auth');
-    final chatTarget = path == '/app/chat' && state.uri.queryParameters.keys.any(const {'room_id','fabric_id','component_id','match_key','bot'}.contains);
+    final chatTarget = requiresWaouhChatTargetAuthentication(state.uri);
     if (!auth.signedIn && (requiresWaouhAuthentication(path) || chatTarget)) {
       return buildWaouhAuthRoute(state.uri.toString());
     }
