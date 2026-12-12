@@ -107,7 +107,7 @@ String liveMatchRouteKey(LiveMatch match) {
 }
 
 String liveMatchChatLocation(LiveMatch match) =>
-    '/app/chat/match/${Uri.encodeComponent(liveMatchRouteKey(match))}';
+    Uri(path: '/app/chat', queryParameters: {'match_key': liveMatchRouteKey(match)}).toString();
 
 /// Une route canonique article × rôle × interlocuteur ne doit jamais être
 /// remplacée au moment où le thread autoritaire apparaît. Le remplacement est

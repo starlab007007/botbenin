@@ -1,0 +1,78 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../main.dart' as legacy;
+import 'live_chat_screens.dart';
+import 'live_deal_room.dart';
+import 'live_inbox_production.dart';
+import 'live_match_chat_v2.dart';
+import 'live_models.dart';
+
+/// Every exchange lives in the existing /app/chat workspace. Legacy URLs only
+/// resolve to a tab; a tab never materializes an additional negotiation.
+class LiveChatWorkspace extends StatefulWidget {
+  const LiveChatWorkspace({super.key, required this.uri, this.initial});
+  final Uri uri;
+  final LiveMatch? initial;
+  @override State<LiveChatWorkspace> createState()=>_LiveChatWorkspaceState();
+}
+class _LiveChatWorkspaceState extends State<LiveChatWorkspace> {
+  final Map<String,Widget> deals={};
+  final Map<String,String> titles={};
+  String active='inbox';
+  String? owner;
+  @override void initState(){super.initState();_update();}
+  @override void didUpdateWidget(covariant LiveChatWorkspace old){
+    super.didUpdateWidget(old);
+    if(old.uri!=widget.uri || old.initial!=widget.initial) _update();
+  }
+  void _update(){
+    final p=widget.uri.queryParameters;
+    final match=widget.initial;
+    final key=p['match_key']??match?.key;
+    if(key!=null && key.isNotEmpty){
+      final tab='match:$key';
+      titles[tab]=match?.title??titles[tab]??'Discussion';
+      deals[tab]??=LiveMatchChatV2(key:ValueKey(tab),matchKey:key,initial:match,embedded:true,onClose:()=>_close(tab));
+      active=tab;
+    }else if(p.keys.any(const {'room_id','fabric_id','component_id'}.contains)){
+      final tab='room:${p['room_id']??p['fabric_id']??p['component_id']}';
+      deals[tab]??=LiveDealRoomScreen(key:ValueKey(tab),roomId:p['room_id'],fabricId:p['fabric_id'],componentId:p['component_id'],saleArticleId:p['sale_article_id'],decisionVersion:p['decision_version'],delegate:p['delegate']=='1',embedded:true,onClose:()=>_close(tab));
+      active=tab;
+    }else{active=p['bot']=='1'?'bot':'inbox';}
+  }
+  void _close(String tab){setState((){deals.remove(tab);titles.remove(tab);active='bot';});context.go('/app/chat?bot=1');}
+  void _select(String tab){setState(()=>active=tab);}
+  @override Widget build(BuildContext context){
+    final auth=context.watch<legacy.AuthController>();
+    final id=auth.user?.id;
+    if(owner!=id){if(owner!=null){deals.clear();titles.clear();active='inbox';}owner=id;}
+    if(!auth.signedIn)return const LiveInboxProductionScreen();
+    final selected=active;
+    Widget tab(String key,String title,IconData icon,{bool closable=false})=>Padding(
+      padding:const EdgeInsets.only(right:6),
+      child:ChoiceChip(
+        avatar:Icon(icon,size:16),
+        label:Row(mainAxisSize:MainAxisSize.min,children:[Text(title),if(closable)GestureDetector(onTap:()=>_close(key),child:const Padding(padding:EdgeInsets.only(left:6),child:Icon(Icons.close,size:16)))]),
+        selected:selected==key,onSelected:(_)=>_select(key),
+        selectedColor:const Color(0xFFD2F2E9),
+      ),
+    );
+    return Scaffold(
+      appBar:AppBar(title:Row(children:[Image.asset('assets/bot/bot_avatar.png',width:34,height:34),const SizedBox(width:8),const Text('WAOUH One')]),backgroundColor:Colors.white),
+      body:Column(children:[
+        SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8),child:Row(children:[
+          tab('inbox','Échanges',Icons.menu),
+          tab('bot','Bot · Avatar IA',Icons.smart_toy_outlined),
+          for(final entry in deals.entries)tab(entry.key, 'DEAL ROOM · ${titles[entry.key]??'Échange'}',Icons.forum_outlined,closable:true),
+        ])),
+        const Divider(height:1),
+        Expanded(child:Stack(children:[
+          if(selected=='inbox')const Positioned.fill(child:LiveInboxProductionScreen()),
+          if(selected!='inbox')Positioned.fill(child:Offstage(offstage:selected!='bot',child:const LiveMainChatScreen(embedded:true))),
+          for(final entry in deals.entries)Positioned.fill(child:Offstage(offstage:selected!=entry.key,child:entry.value)),
+        ])),
+      ]),
+    );
+  }
+}

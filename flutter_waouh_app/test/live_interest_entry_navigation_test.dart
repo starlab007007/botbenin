@@ -31,7 +31,7 @@ void main() {
                 child: const Text('Mission'),
               ))),
       GoRoute(
-          path: '/app/chat/match/:key',
+          path: '/app/chat',
           builder: (_, state) {
             final current = state.extra as LiveMatch;
             return Scaffold(body: Text('Salon ${current.threadId}'));
@@ -45,7 +45,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Salon existing'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path,
-        '/app/chat/match/thread_existing_buyer');
+        '/app/chat');
+    expect(router.routeInformationProvider.value.uri.queryParameters['match_key'],'thread_existing_buyer');
     await tester.pumpWidget(const SizedBox.shrink());
     router.dispose();
   });

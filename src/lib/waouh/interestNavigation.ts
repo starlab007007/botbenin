@@ -28,7 +28,7 @@ async function resolveInterest(item: Offer): Promise<Record<string, unknown>> {
     if (data?.skipped === 'self') throw new LegacyInterestError('C’est votre propre annonce : aucune négociation n’est ouverte.');
     if (error || data?.error) {
       const body = error ? await (error as { context?: Response }).context?.clone?.().json?.().catch(() => null) : data;
-      if (body?.code === 'price_missing') throw new LegacyInterestError('Cette offre n’a pas encore de prix. Confiez-la à Bot pour qu’il le demande au vendeur.');
+      if (body?.code === 'price_missing') return { room_fabric_id: item.fabric_id };
       if (body?.code === 'unified_room_required' && typeof body.deal_room_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.deal_room_id)) {
         return { unified_room_id: body.deal_room_id };
       }
@@ -47,17 +47,19 @@ async function resolveInterest(item: Offer): Promise<Record<string, unknown>> {
   return openMatchDetail(response, { ...presentation, photo: presentation.photos[0] ?? null });
 }
 
-/** New fabric references use the same canonical room as Android. Historical non-fabric links retain their compatibility resolver. */
+/** Priced internal offers use the existing match chat. Other room types remain in the same chat workspace. */
 export async function openInterestedDiscussion(item: Offer, navigate: (path: string) => void, isCurrent: () => boolean = () => true): Promise<void> {
   const owner = (await supabase.auth.getSession()).data.session?.user.id;
   if (!owner || !owner.trim()) throw new LegacyInterestError('Connectez-vous pour ouvrir cet échange.');
   if (!item.fabric_id?.trim() || !item.fabric_id.split(':')[1]?.trim()) throw unavailable();
   if (/^(article|catalog|external|radar|legacy_external):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.fabric_id)) {
     if ((await supabase.auth.getSession()).data.session?.user.id !== owner) throw unavailable();
-    if (isCurrent()) {
-      navigate(`/app/chat?${new URLSearchParams({fabric_id:item.fabric_id,unified:'1'})}`);
+    const family = item.fabric_id.split(":")[0];
+    const priced = (item.price_min ?? item.price_max ?? 0) > 0;
+    if (!(priced && ["article","catalog"].includes(family))) {
+      if (isCurrent()) navigate(`/app/chat?${new URLSearchParams({fabric_id:item.fabric_id,unified:'1'})}`);
+      return;
     }
-    return;
   }
   const key = `${owner}:${getWaouhSessionId()}:${item.fabric_id}`;
   let request = pending.get(key);
@@ -69,6 +71,9 @@ export async function openInterestedDiscussion(item: Offer, navigate: (path: str
   const detail = await request;
   if ((await supabase.auth.getSession()).data.session?.user.id !== owner) throw unavailable();
   if (!isCurrent()) return;
+  if (typeof detail.room_fabric_id === 'string') {
+    navigate(`/app/chat?${new URLSearchParams({fabric_id:detail.room_fabric_id,unified:'1'})}`); return;
+  }
   if (typeof detail.unified_room_id === 'string') {
     navigate(`/app/chat?room_id=${encodeURIComponent(detail.unified_room_id)}`);
     return;

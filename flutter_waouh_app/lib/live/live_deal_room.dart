@@ -124,7 +124,8 @@ class LiveDealRoomService {
 }
 
 class LiveDealRoomScreen extends StatefulWidget {
- const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion});
+ const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion,this.embedded=false,this.onClose});
+ final bool embedded;final VoidCallback? onClose;
  final String? roomId,query,city,componentId,fabricId,saleArticleId,decisionVersion;final bool delegate;final LiveDealRoomService? service;final String? ownerScope;
  @override State<LiveDealRoomScreen> createState()=>_LiveDealRoomScreenState();
 }
@@ -495,6 +496,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  }
 
  void leaveRoom() {
+  if(widget.onClose!=null){widget.onClose!();return;}
   if(Navigator.of(context).canPop()){
    Navigator.of(context).pop();
    return;
@@ -539,7 +541,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final completed=steps is List?steps.whereType<Map>().where((step)=>step['state']=='complete').length:0;
   final progress=steps is List&&steps.isNotEmpty?completed/steps.length:0.0;
   return ColoredBox(color:Colors.white,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    if(MediaQuery.viewInsetsOf(context).bottom==0)Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
+    if(!widget.embedded&&MediaQuery.viewInsetsOf(context).bottom==0)Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
      OutlinedButton.icon(onPressed:()=>context.push('/app/chat/waouh'),icon:const Icon(Icons.smart_toy_outlined,size:16),label:const Text('Bot')),
      const SizedBox(width:8),
      Expanded(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),decoration:BoxDecoration(color:const Color(0xFF087F79),borderRadius:BorderRadius.circular(14)),child:const Row(children:[Icon(Icons.forum_outlined,size:17,color:Colors.white),SizedBox(width:7),Expanded(child:Text('DEAL ROOM',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w800),overflow:TextOverflow.ellipsis))]))),
@@ -594,7 +596,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final roomMessages=r?['messages'] as List? ?? [];
   return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF087F79))),child:Scaffold(
    backgroundColor:const Color(0xFFF6F8FC),
-   appBar:AppBar(
+   appBar:widget.embedded?null:AppBar(
     title:activeRoom?Row(children:[Image.asset('assets/bot/bot_avatar.png',width:38,height:38),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('WAOUH One',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(bot?'Deal Room · Bot vous accompagne':'Deal Room · Échange direct',style:const TextStyle(fontSize:12,color:Color(0xFF59677E)),maxLines:1,overflow:TextOverflow.ellipsis)]))]):const Text('WAOUH'),
     backgroundColor:Colors.white,
     centerTitle:false,

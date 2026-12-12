@@ -107,7 +107,6 @@ const WaouhMusePage = lazy(() => import("./pages/waouh/WaouhMusePage"));
 import { WaouhQuickReplyBridge } from "@/components/waouh/WaouhQuickReplyBridge";
 const WaouhAvatarHomePage = lazy(() => import("./pages/waouh/WaouhAvatarHomePage"));
 import { WaouhGuidedHome } from "./components/waouh/WaouhGuidedHome";
-import { WaouhChatRoomWindow } from "./components/waouh/WaouhChatRoomWindow";
 /**
  * Plus d'écran Nexus à part : tout ancien lien (/app/nexus, /app/avatar/acheter…) ouvre le Chat,
  * qui est la référence. Seuls les liens d'un échange existant (room_id…) gardent leur écran.
@@ -217,7 +216,6 @@ import { OfflineBanner } from "./components/OfflineBanner";
 import QuotaBanner from "./components/QuotaBanner";
 import { ConnectivityWatcher } from "./components/ConnectivityWatcher";
 const MobileShell = lazy(() => import("./app-mobile/layouts/MobileShell"));
-const MobileWaouhChat = lazy(() => import("./app-mobile/screens/WaouhChatScreen"));
 const MobileConversations = lazy(() => import("./app-mobile/screens/ChatListScreen"));
 const MobileChatThread = lazy(() => import("./app-mobile/screens/ChatScreen"));
 const MobileBots = lazy(() => import("./app-mobile/screens/bots/AiAgentsListScreen"));
@@ -417,8 +415,8 @@ const AppContent = () => {
                   <Route path="/app/auth/whatsapp" element={<MobileAuthOtp />} />
                   <Route path="/app" element={<ErrorBoundary fallback={<MobileErrorFallback />}><MobileShell /></ErrorBoundary>}>
                     <Route index element={<Navigate to="/app/chat" replace />} />
-                    <Route path="chat" element={<WaouhChatRoomWindow><MobileConversations /></WaouhChatRoomWindow>} />
-                    <Route path="chat/waouh" element={<RequireMobileAuth><MobileWaouhChat /></RequireMobileAuth>} />
+                    <Route path="chat" element={<MobileConversations />} />
+                    <Route path="chat/waouh" element={<WaouhRoomRedirect />} />
                     <Route path="avatar" element={<WaouhAvatarHomePage settingsOnly />} />
                     <Route path="avatar/:mode" element={<RequireMobileAuth><WaouhAvatarModeToChat /></RequireMobileAuth>} />
                     <Route path="muse" element={<Navigate to="/app/avatar" replace />} />

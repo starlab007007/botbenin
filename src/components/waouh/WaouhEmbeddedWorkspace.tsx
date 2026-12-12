@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { WaouhChatRoomWindow, hasRoomParams } from "./WaouhChatRoomWindow";
 import { Handshake, Sparkles } from "lucide-react";
 import WaouhWebChat, { type WaouhWebChatHandle } from "./WaouhWebChat";
 import { WaouhMatchChatWindow } from "./WaouhMatchChatWindow";
@@ -43,6 +45,10 @@ export function WaouhEmbeddedWorkspace({
     getHasMore,
     setHasMoreCached,
   } = matchChats;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const roomOpen = hasRoomParams(location.search);
+  const closeRoom = () => { if (roomOpen) navigate("/app/chat", { replace: true }); };
   const chatRef = useRef<WaouhWebChatHandle>(null);
   const lastNewRef = useRef(newWaouhCounter);
   const [agentState, setAgentState] = useState<WaouhWorkspaceAgentState>(EMPTY_WAOUH_WORKSPACE_STATE);
@@ -78,6 +84,7 @@ export function WaouhEmbeddedWorkspace({
       : null;
 
   const newGoal = () => {
+    closeRoom();
     setActiveKey("main");
     setDealState(null);
     chatRef.current?.startNewThread();
@@ -128,16 +135,19 @@ export function WaouhEmbeddedWorkspace({
           </Sheet>
           {headerTrailing}
         </div>
-        {matches.length > 0 && (
+        {(
           <WaouhChatTabs
             matches={matches}
-            activeKey={activeKey}
-            onSelect={setActiveKey}
+            activeKey={roomOpen ? "__room" : activeKey}
+            roomOpen={roomOpen}
+            onCloseRoom={closeRoom}
+            onSelect={key => {closeRoom();setActiveKey(key);}}
             onClose={close}
             sessionId={sessionId}
           />
         )}
         <div className="relative min-h-0 flex-1 overflow-hidden">
+          <WaouhChatRoomWindow>
           <div className={cn("absolute inset-0 flex flex-col", activeKey === "main" ? "" : "hidden")}>
             <WaouhWebChat
               ref={chatRef}
@@ -162,6 +172,7 @@ export function WaouhEmbeddedWorkspace({
               />
             </div>
           ))}
+          </WaouhChatRoomWindow>
         </div>
       </main>
 

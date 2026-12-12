@@ -14,6 +14,8 @@ import 'live_commerce_action_client.dart';
 import 'live_controller.dart';
 import 'live_chat_search_screen.dart';
 import 'live_room_entry.dart';
+import 'live_legacy_interest.dart';
+import 'live_nexus_service.dart';
 import 'live_commerce_agent_ui.dart';
 import 'live_guest_action_gate.dart';
 import 'live_guided_ask.dart';
@@ -26,7 +28,8 @@ import 'live_thread_flow.dart';
 import 'live_widgets.dart';
 
 class LiveMainChatScreen extends StatefulWidget {
-  const LiveMainChatScreen({super.key});
+  const LiveMainChatScreen({super.key, this.embedded = false});
+  final bool embedded;
   @override
   State<LiveMainChatScreen> createState() => _LiveMainChatScreenState();
 }
@@ -323,10 +326,13 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
         && meta['offer_price'] == null && meta['initial_offer_amount'] == null
         ? liveRoomFabric(meta) : null;
     if (fabric != null) {
-      setState(() { composer.clear(); pendingMeta = const {}; });
-      await context.push(Uri(path: '/app/chat/room', queryParameters: {
-        'fabric_id': fabric, 'unified': '1',
-      }).toString());
+      _interestInFlight = true;
+      try {
+        await openLiveInterestedDiscussion(context,NexusDiscoveryItem.fromJson({...meta,'fabric_id':fabric,'subject':meta['title']??meta['subject']??'Annonce'}));
+        if(mounted) setState(() { composer.clear(); pendingMeta = const {}; });
+      } catch(error) {
+        if(mounted) _notice(waouhUserMessage(error));
+      } finally { _interestInFlight=false; }
       return;
     }
 
@@ -550,7 +556,7 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     final avatar = context.watch<LiveAvatarController>();
     return Scaffold(
       backgroundColor: const Color(0xFFF6F9FF),
-      appBar: LiveHeader(
+      appBar: widget.embedded ? null : LiveHeader(
         title: 'WAOUH One',
         subtitle: 'Bot · Avatar IA',
         compact: true,

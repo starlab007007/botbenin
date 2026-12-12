@@ -23,6 +23,11 @@ void main() {
       expect(normalizeWaouhNextRoute('/app/auth/email'), defaultPublicWaouhPath);
     });
 
+    test('old chat routes resolve to the single existing chat path', () {
+      expect(canonicalWaouhRoomRoute(Uri.parse('/app/chat/room?room_id=r')), '/app/chat?room_id=r');
+      expect(canonicalWaouhRoomRoute(Uri.parse('/app/chat/match/art_a_buyer_b')), '/app/chat?match_key=art_a_buyer_b');
+      expect(canonicalWaouhRoomRoute(Uri.parse('/app/chat?room_id=r')), isNull);
+    });
     test('preserves safe internal destinations', () {
       expect(
         normalizeWaouhNextRoute('/app/chat/42?from=radar'),

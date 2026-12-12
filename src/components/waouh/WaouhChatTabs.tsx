@@ -10,12 +10,16 @@ export function WaouhChatTabs({
   onSelect,
   onClose,
   sessionId,
+  roomOpen = false,
+  onCloseRoom,
 }: {
   matches: MatchChatMeta[];
   activeKey: string;
   onSelect: (key: string) => void;
   onClose: (key: string) => void;
   sessionId: string;
+  roomOpen?: boolean;
+  onCloseRoom?: () => void;
 }) {
   const [search, setSearch] = useState<{ goal: string; status: string; count: number; open: boolean } | null>(null);
   useEffect(() => {
@@ -81,6 +85,7 @@ export function WaouhChatTabs({
           </div>
         )}
 
+        {roomOpen && <div className="flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-cyan-700 px-3 py-2 text-xs font-bold text-white"><Handshake className="h-4 w-4"/> DEAL ROOM <button onClick={onCloseRoom} aria-label="Fermer cette Deal Room"><X className="h-4 w-4"/></button></div>}
         {matches.map((match) => {
           const active = activeKey === match.key;
           const label = formatMatchLabel({

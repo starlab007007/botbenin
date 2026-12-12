@@ -19,7 +19,7 @@ void main() {
 
     expect(
       liveMatchChatLocation(provisional),
-      '/app/chat/match/art_article-1_buyer_seller-1',
+      '/app/chat?match_key=art_article-1_buyer_seller-1',
     );
     expect(
       liveMatchChatLocation(resolved),
@@ -56,7 +56,7 @@ void main() {
 
     expect(
       liveMatchChatLocation(legacy),
-      '/app/chat/match/meet_thread-legacy',
+      '/app/chat?match_key=meet_thread-legacy',
     );
   });
 
