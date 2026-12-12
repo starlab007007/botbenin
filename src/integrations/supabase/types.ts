@@ -9787,6 +9787,8 @@ export type Database = {
       }
       waouh_conversations: {
         Row: {
+          archived_at: string | null
+          history_cutoff_at: string | null
           channel: string
           context: Json
           current_article_id: string | null
@@ -9803,6 +9805,8 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          archived_at?: string | null
+          history_cutoff_at?: string | null
           channel?: string
           context?: Json
           current_article_id?: string | null
@@ -9819,6 +9823,8 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          archived_at?: string | null
+          history_cutoff_at?: string | null
           channel?: string
           context?: Json
           current_article_id?: string | null

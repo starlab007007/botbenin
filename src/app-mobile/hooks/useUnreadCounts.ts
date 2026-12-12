@@ -26,7 +26,7 @@ export function markConversationRead(convId: string) {
  * Compute unread counts (direction='in' AND created_at > lastReadAt) per conversation.
  * Subscribes to Realtime INSERT on waouh_messages and bumps counts live.
  */
-export function useUnreadCounts(convIds: string[], userId?: string) {
+export function useUnreadCounts(convIds: string[], userId?: string, cutoffs: ReadMap = {}) {
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   const recompute = useCallback(async () => {
@@ -35,7 +35,7 @@ export function useUnreadCounts(convIds: string[], userId?: string) {
     const next: Record<string, number> = {};
     // Run in parallel; small N (<=50 in current list)
     await Promise.all(convIds.map(async (id) => {
-      const since = map[id] ?? "1970-01-01T00:00:00Z";
+      const since = [map[id], cutoffs[id], "1970-01-01T00:00:00Z"].filter(Boolean).sort().at(-1)!;
       const { count } = await supabase
         .from("waouh_messages")
         .select("id", { count: "exact", head: true })
@@ -45,7 +45,7 @@ export function useUnreadCounts(convIds: string[], userId?: string) {
       next[id] = count ?? 0;
     }));
     setCounts(next);
-  }, [convIds.join("|")]);
+  }, [convIds.join("|"), JSON.stringify(cutoffs)]);
 
   useEffect(() => { recompute(); }, [recompute]);
 

@@ -76,17 +76,19 @@ export function useGlobalChatSync() {
       // Single aggregated COUNT (1 request) instead of N COUNT queries.
       // Pick the conversation list from waouh_users mapping when available.
       let convIds: string[] = [];
+      const cutoffs: Record<string, string> = {};
       if (authUserId) {
         // RLS scopes this query to every WAOUH identity owned by the account,
         // avoiding partial unread counts when identity history is large.
         const { data } = await supabase
           .from("waouh_conversations")
-          .select("id,phone_number")
+           .select("id,phone_number,history_cutoff_at")
+          .is("archived_at", null)
           .order("updated_at", { ascending: false })
           .limit(200);
         const list = data ?? [];
         const cache: Record<string, { phone_number: string | null }> = {};
-        list.forEach((c: any) => { cache[c.id] = { phone_number: c.phone_number }; });
+        list.forEach((c: any) => { cache[c.id] = { phone_number: c.phone_number }; if (c.history_cutoff_at) cutoffs[c.id] = c.history_cutoff_at; });
         convCacheRef.current = cache;
         convIds = list.map((c: any) => c.id);
       } else if (sessionId) {
@@ -110,7 +112,8 @@ export function useGlobalChatSync() {
       // re-filter the small client-side response set per-conversation. This
       // collapses N COUNT requests into a single SELECT.
       const map = readMap();
-      const sinces = convIds.map((id) => map[id] ?? "1970-01-01T00:00:00Z");
+      const sinceFor = (id: string) => [map[id],cutoffs[id],"1970-01-01T00:00:00Z"].filter(Boolean).sort().at(-1)!;
+      const sinces = convIds.map(sinceFor);
       const minSince = sinces.reduce((a, b) => (a < b ? a : b), sinces[0]);
       const { data: recent } = await supabase
         .from("waouh_messages")
@@ -121,7 +124,7 @@ export function useGlobalChatSync() {
         .limit(1000);
       let total = 0;
       (recent ?? []).forEach((m: any) => {
-        const since = map[m.conversation_id] ?? "1970-01-01T00:00:00Z";
+        const since = sinceFor(m.conversation_id);
         if (m.created_at > since) total += 1;
       });
       if (!cancelled) setTotalUnread(total);

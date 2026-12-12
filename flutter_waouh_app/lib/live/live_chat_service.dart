@@ -463,22 +463,21 @@ class LiveChatService {
     required String? authUserId,
     required bool archived,
   }) async {
-    if (archived) return const [];
-
     final sid = await session.sessionId;
-    const fields = 'id,phone_number,channel,last_message,updated_at,user_id';
+    const fields = 'id,phone_number,channel,last_message,updated_at,user_id,archived_at';
+    Future<List<dynamic>> scopedRows({List<String>? ids}) async {
+      var q = client.from('waouh_conversations').select(fields);
+      if (ids != null) q = q.inFilter('id', ids);
+      q = archived ? q.not('archived_at', 'is', null) : q.isFilter('archived_at', null);
+      return List<dynamic>.from(await q.order('updated_at', ascending: false).limit(200) as List);
+    }
     final byId = <String, LiveConversation>{};
 
     // Authenticated conversation ownership is enforced by Supabase RLS.
     // Query directly so accounts with many historical WAOUH identity rows do
     // not lose conversations because of a client-side identity limit.
     final userConversationsFuture = (authUserId != null && authUserId.isNotEmpty)
-        ? client
-            .from('waouh_conversations')
-            .select(fields)
-            .order('updated_at', ascending: false)
-            .limit(200)
-            .then((value) => List<dynamic>.from(value as List))
+        ? scopedRows()
         : Future<List<dynamic>>.value(const <dynamic>[]);
 
     final sessionMessageRefsFuture = client
@@ -510,11 +509,7 @@ class LiveChatService {
         .toSet()
         .toList();
     if (referenced.isNotEmpty) {
-      final extra = await client
-          .from('waouh_conversations')
-          .select(fields)
-          .inFilter('id', referenced)
-          .limit(200);
+      final extra = await scopedRows(ids: referenced);
       for (final raw in extra as List) {
         final item =
             LiveConversation.fromJson(Map<String, dynamic>.from(raw as Map));
@@ -528,15 +523,10 @@ class LiveChatService {
   }
 
   Future<void> archiveConversation(String id) async {
-    try {
-      await client
-          .from('waouh_conversations')
-          .update({'state': 'archived'}).eq('id', id);
-    } catch (_) {
-      await client
-          .from('waouh_conversations')
-          .update({'archived': true}).eq('id', id);
-    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    await client.from('waouh_conversations').update({
+      'archived_at': now, 'history_cutoff_at': now,
+    }).eq('id', id);
   }
 
   Future<List<LiveMessage>> loadConversationMessages(String id) async {

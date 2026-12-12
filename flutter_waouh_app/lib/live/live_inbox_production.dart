@@ -512,7 +512,7 @@ class _ProductionDiscussionFeed extends StatelessWidget {
         stream: controller.matches(archived: true),
         builder: (_, archivedMatchesSnapshot) =>
             StreamBuilder<List<LiveConversation>>(
-          stream: controller.conversations(archived: false),
+          stream: controller.conversations(archived: archives),
           builder: (_, currentConversationsSnapshot) {
             final currentMatches =
                 (currentMatchesSnapshot.data ?? const <LiveMatch>[])
@@ -554,7 +554,7 @@ class _ProductionDiscussionFeed extends StatelessWidget {
                   _ChatSectionHeader(
                     icon: Icons.archive_outlined,
                     title: 'ARCHIVES',
-                    subtitle: '${archivedMatches.length} Deal Room(s)',
+                    subtitle: '${archivedMatches.length} Deal Room(s) · ${currentConversations.length} échange(s)',
                     trailing: OutlinedButton.icon(
                       onPressed: onToggleArchives,
                       icon: const Icon(Icons.forum_outlined, size: 17),
@@ -565,8 +565,9 @@ class _ProductionDiscussionFeed extends StatelessWidget {
                   if (archivedMatches.isNotEmpty)
                     ...archivedMatches.map(
                       (item) => _MatchTile(match: item, archived: true),
-                    )
-                  else
+                    ),
+                  ...currentConversations.map((item) => _ConversationTile(conversation: item)),
+                  if (archivedMatches.isEmpty && currentConversations.isEmpty)
                     _DiscussionEmpty(
                       archived: true,
                       onNewChat: onNewChat,
@@ -602,13 +603,11 @@ class _ProductionDiscussionFeed extends StatelessWidget {
                       ? 'Aucune négociation active'
                       : '${currentMatches.length} active(s)'
                           '${unread > 0 ? ' · $unread non lu(s)' : ''}',
-                  trailing: archivedMatches.isEmpty
-                      ? null
-                      : TextButton.icon(
-                          onPressed: onToggleArchives,
-                          icon: const Icon(Icons.archive_outlined, size: 16),
-                          label: Text('${archivedMatches.length}'),
-                        ),
+                  trailing: TextButton.icon(
+                    onPressed: onToggleArchives,
+                    icon: const Icon(Icons.archive_outlined, size: 16),
+                    label: const Text('Archives'),
+                  ),
                 ),
                 const SizedBox(height: 9),
                 if (currentMatches.isNotEmpty)
