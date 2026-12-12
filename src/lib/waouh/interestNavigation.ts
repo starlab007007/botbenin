@@ -53,7 +53,8 @@ export async function openInterestedDiscussion(item: Offer, navigate: (path: str
   if (!owner || !owner.trim()) throw new LegacyInterestError('Connectez-vous pour ouvrir cet échange.');
   if (!item.fabric_id?.trim() || !item.fabric_id.split(':')[1]?.trim()) throw unavailable();
   if (/^(article|catalog|external|radar|legacy_external):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.fabric_id)) {
-    if (isCurrent() && (await supabase.auth.getSession()).data.session?.user.id === owner) {
+    if ((await supabase.auth.getSession()).data.session?.user.id !== owner) throw unavailable();
+    if (isCurrent()) {
       navigate(`/app/chat?${new URLSearchParams({fabric_id:item.fabric_id,unified:'1'})}`);
     }
     return;
