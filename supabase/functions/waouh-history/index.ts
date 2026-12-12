@@ -181,6 +181,7 @@ serve(async (req) => {
       if (userIds.length) {
         const { data: convs, error: convErr } = await sb.from("waouh_conversations")
           .select("id, user_id, phone_number, channel, last_message, last_intent, last_direction, last_inbound_at, unread_count, updated_at, current_article_id")
+          .is("archived_at", null)
           .in("user_id", userIds)
           .order("last_inbound_at", { ascending: false, nullsFirst: false })
           .limit(200);

@@ -27,6 +27,7 @@ export function useWaouhInbox(sessionId: string, authUserId: string | null) {
       let q = supabase
         .from("waouh_conversations")
         .select("id,user_id,phone_number,channel,last_message,last_direction,last_inbound_at,unread_count,updated_at")
+        .is("archived_at", null)
         .order("updated_at", { ascending: false })
         .limit(100);
       if (authUserId) {

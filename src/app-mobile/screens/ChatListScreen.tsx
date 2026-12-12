@@ -47,6 +47,8 @@ type Conv = {
   last_message: string | null;
   updated_at: string;
   user_id: string | null;
+  archived_at: string | null;
+  history_cutoff_at: string | null;
 };
 
 type ChatTab = "chats" | "statuses" | "radar";
@@ -99,7 +101,7 @@ export default function ChatListScreen() {
 
   // Snapshot hydration: render instantly from localStorage while the network
   // refetch happens in background. Eliminates blank screen on slow connections.
-  const snapshotKey = `waouh_chatlist_snapshot_v1:${user?.id ?? sessionId ?? "anon"}`;
+  const snapshotKey = `waouh_chatlist_snapshot_v2:${user?.id ?? sessionId ?? "anon"}`;
   const [convs, setConvs] = useState<Conv[]>(() => {
     try {
       const raw = typeof window !== "undefined" ? localStorage.getItem(snapshotKey) : null;
@@ -118,6 +120,8 @@ export default function ChatListScreen() {
   });
   const [loading, setLoading] = useState(convs.length === 0);
   const [q, setQ] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
   const [botExpression, setBotExpression] = useState<BotExpression>("idle");
   const [botLeaving, setBotLeaving] = useState(false);
   /** Bot glisse vers la conversation, puis l'action s'ouvre. */
@@ -197,7 +201,7 @@ export default function ChatListScreen() {
     if (isGuest) { setConvs([]); setUsers({}); setLoading(false); return; }
     let mounted = true;
     const load = async () => {
-      const fields = "id,phone_number,channel,last_message,updated_at,user_id";
+      const fields = "id,phone_number,channel,last_message,updated_at,user_id,archived_at,history_cutoff_at";
       const all: Record<string, Conv> = {};
       // waouh_conversations is owner-scoped by RLS. Querying the table directly
       // avoids truncating history for accounts that accumulated many WAOUH
@@ -205,6 +209,7 @@ export default function ChatListScreen() {
       const { data: ownedConversations, error: ownedError } = await supabase
         .from("waouh_conversations")
         .select(fields)
+        .filter("archived_at", showArchived ? "not.is" : "is", null)
         .order("updated_at", { ascending: false })
         .limit(200);
       if (ownedError) throw ownedError;
@@ -225,6 +230,7 @@ export default function ChatListScreen() {
             .from("waouh_conversations")
             .select(fields)
             .in("id", missing)
+            .filter("archived_at", showArchived ? "not.is" : "is", null)
             .limit(200);
           (extra ?? []).forEach((c: any) => { all[c.id] = c; });
         }
@@ -251,7 +257,7 @@ export default function ChatListScreen() {
         // Persist snapshot for instant hydration on next visit / offline.
         try {
           const slim = list.slice(0, 50);
-          localStorage.setItem(snapshotKey, JSON.stringify({ convs: slim, users: userMap, ts: Date.now() }));
+          if (!showArchived) localStorage.setItem(snapshotKey, JSON.stringify({ convs: slim, users: userMap, ts: Date.now() }));
         } catch {}
       }
     };
@@ -260,7 +266,7 @@ export default function ChatListScreen() {
       .on("postgres_changes", { event: "*", schema: "public", table: "waouh_conversations" }, load)
       .subscribe();
     return () => { mounted = false; supabase.removeChannel(channel); };
-  }, [ready, sessionId, isGuest, snapshotKey, user?.id]);
+  }, [ready, sessionId, isGuest, snapshotKey, user?.id, showArchived]);
 
   const enriched = useMemo(
     () => convs.map((c) => {
@@ -273,6 +279,7 @@ export default function ChatListScreen() {
 
   const filtered = useMemo(
     () => enriched.filter((c) => {
+      if (Boolean(c.archived_at) !== showArchived) return false;
       if (!q) return true;
       const needle = q.toLowerCase();
       return (
@@ -281,11 +288,18 @@ export default function ChatListScreen() {
         (c.phone_number ?? "").toLowerCase().includes(needle)
       );
     }),
-    [enriched, q]
+    [enriched, q, showArchived]
   );
 
-  const convIds = useMemo(() => convs.map((c) => c.id), [convs]);
-  const unread = useUnreadCounts(convIds, user?.id);
+  const convIds = useMemo(() => convs.filter(c => !c.archived_at).map((c) => c.id), [convs]);
+  const cutoffMap = useMemo(() => Object.fromEntries(convs.filter(c => c.history_cutoff_at).map(c => [c.id, c.history_cutoff_at!])), [convs]);
+  const unread = useUnreadCounts(convIds, user?.id, cutoffMap);
+  const restoreArchived = async (id: string) => {
+    setArchiveError("");
+    const { data, error } = await supabase.from("waouh_conversations").update({ archived_at: null }).eq("id", id).select("id").maybeSingle();
+    if (error || !data) { setArchiveError("Impossible de restaurer cet échange. Réessayez."); return; }
+    setConvs(items => items.filter(c => c.id !== id));
+  };
 
   const initials = (profile?.full_name ?? profile?.phone ?? "U").slice(0, 2).toUpperCase();
 
@@ -454,11 +468,13 @@ export default function ChatListScreen() {
           </details>
         )}
 
+        {!isGuest && <div className="my-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{showArchived ? "Discussions archivées" : "Échanges directs"}</h3><Button variant="outline" size="sm" onClick={() => { setShowArchived(v => !v); setConvs([]); setLoading(true); setArchiveError(""); }}>{showArchived ? "Actives" : "Archives"}</Button></div>}
+        {archiveError && <p role="alert" className="text-sm text-red-600">{archiveError}</p>}
         {loading && <div className="p-8 text-center text-muted-foreground">Chargement…</div>}
 
         {!loading && !isGuest && filtered.length === 0 && (
           <div className="rounded-2xl bg-white/70 p-8 text-center text-muted-foreground">
-            <p className="font-medium mb-1">Aucune autre conversation</p>
+            <p className="font-medium mb-1">{showArchived ? "Aucune discussion archivée" : "Aucune autre conversation"}</p>
             <p className="text-sm mb-4">Envoyez un message à WAOUH et le Monde achète. ☝️</p>
             <Button onClick={openNewWaouh} className="bg-[hsl(165_91%_25%)] hover:bg-[hsl(165_91%_18%)]">
               <Plus className="h-4 w-4 mr-1" /> Nouveau chat WAOUH
@@ -503,6 +519,7 @@ export default function ChatListScreen() {
                     )}
                   </div>
                 </div>
+                {showArchived && <button type="button" className="text-xs font-semibold text-teal-700 px-2 py-2" onClick={e => { e.stopPropagation(); void restoreArchived(c.id); }}>Restaurer</button>}
               </li>
             );
           })}
