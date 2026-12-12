@@ -154,6 +154,7 @@ export default function WaouhDealRoomPage({onBack,embedded=false}:{onBack?:()=>v
   <div className="wr-chat-progress" role="progressbar" aria-label={guide?.phase_label||'Avancement de l’échange'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress*100)}><span style={{width:`${progress*100}%`}}/></div>
  </div>}
  <div className={activeRoom?'wr-chat-scroll':'wr-page-content'} ref={chatScroll}>
+ {embedded&&error&&<button className="wr-quiet" disabled={busy} onClick={()=>{if(entering){setError('');setRetryOpen(value=>value+1);}else void load();}}>Réessayer</button>}
  {notice&&<p className="wr-notice" role="status">{notice}</p>}
  {error&&<p className="wr-error" role="alert" ref={errorRef}>{error}</p>}
  {params.get("mandate_failed")==="1"&&room?.control_mode!=="bot"&&<p role="status" className="wr-error">Échange ouvert. Le mandat n’a pas été confirmé. Vous pouvez le reprendre dans les détails de cet échange.</p>}

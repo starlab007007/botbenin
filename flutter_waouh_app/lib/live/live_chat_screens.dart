@@ -328,7 +328,7 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     if (fabric != null) {
       _interestInFlight = true;
       try {
-        await openLiveInterestedDiscussion(context,NexusDiscoveryItem.fromJson({...meta,'fabric_id':fabric,'subject':meta['title']??meta['subject']??'Annonce'}));
+        await openLiveInterestedDiscussion(context,NexusDiscoveryItem.fromJson({...meta,'fabric_id':fabric,'subject':meta['title']??meta['subject']??'Annonce','price_min':meta['price_min']??meta['price']}));
         if(mounted) setState(() { composer.clear(); pendingMeta = const {}; });
       } catch(error) {
         if(mounted) _notice(waouhUserMessage(error));

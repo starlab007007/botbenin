@@ -62,7 +62,7 @@ export function WaouhChatTabs({
             search.open ? "border-violet-300 bg-violet-600 text-white shadow-sm" : "border-violet-200 bg-white text-slate-700"
           )}>
             <button
-              onClick={() => window.dispatchEvent(new CustomEvent("waouh:chat-search-open"))}
+              onClick={() => { onSelect("main");window.dispatchEvent(new CustomEvent("waouh:chat-search-open")); }}
               className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-left"
             >
               <div className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-lg", search.open ? "bg-white/15" : "bg-violet-50 text-violet-700")}>
