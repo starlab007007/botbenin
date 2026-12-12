@@ -607,7 +607,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
    body:SafeArea(child:Column(children:[
    if(activeRoom&&r!=null)roomHeader(r,a,guide),
    Expanded(child:ListView(controller:chatScroll,padding:const EdgeInsets.fromLTRB(12,10,12,16),children:[
-   if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(busy||searching)const LinearProgressIndicator(),
+   if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(widget.embedded&&error.isNotEmpty)button('Réessayer',load),if(busy||searching)const LinearProgressIndicator(),
    if(!activeRoom)...[
     Row(children:[Image.asset('assets/bot/bot_avatar.png',width:64),const SizedBox(width:12),const Expanded(child:Text('Que cherchez-vous ?',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)))]),
     LiveDealGuidance(guide:searchRoomGuidance(searching,offers.isNotEmpty)),

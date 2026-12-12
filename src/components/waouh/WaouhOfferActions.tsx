@@ -1,5 +1,7 @@
 import { waouhDateTime } from "@/lib/waouh/dateTime";
-import { type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { toast } from "sonner";
+import { openInterestedDiscussion } from "@/lib/waouh/interestNavigation";
 import { useNavigate } from "react-router-dom";
 import { Bot, ExternalLink, Eye, HeartHandshake } from "lucide-react";
 import type { NexusDiscoveryResult } from "@/lib/waouh/nexus";
@@ -26,7 +28,9 @@ export function offerPrimaryLabel(kind?: MissionKind | string | null): string {
  * La prochaine décision vient ensuite du serveur.
  */
 export function offerDealRoomPath(result: Pick<NexusDiscoveryResult, "fabric_id" | "price_min" | "price_max">, kind?: MissionKind | string | null, saleArticleId?: string): string {
-  const params = new URLSearchParams({ fabric_id: result.fabric_id, unified: "1" });
+  const pricedInternal = !saleArticleId && kind !== "sale" && kind !== "opportunity" && /^(article|catalog):/.test(result.fabric_id) && (result.price_min ?? result.price_max ?? 0)>0;
+  const params = new URLSearchParams({ fabric_id: result.fabric_id });
+  if(pricedInternal) params.set("offer",String(result.price_min ?? result.price_max)); else params.set("unified","1");
   if (saleArticleId) params.set("sale_article_id", saleArticleId);
   if (kind === "opportunity") params.set("kind", "opportunity");
   return `/app/chat?${params}`;
@@ -73,6 +77,7 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
   contactAction?: ReactNode;
 }) {
   const navigate = useNavigate();
+  const opening = useRef(false);
   const { mode, kind, requireAuth } = shared;
   const reachable = offerReachable(result);
   const quoteRequired = mode !== "sell" && (!kind || !["sale","service","project","opportunity"].includes(kind)) && result.price_min == null && result.price_max == null;
@@ -83,9 +88,16 @@ export function WaouhOfferActions({ result, alternates, onDetails, saleAction, c
     /^https?:\/\//i.test(result.source_url ?? "") ? result.source_url : null;
   const canOpen = !!result.fabric_id && (mode !== "sell" || (!!shared.articleId && reachable));
   const primary = canOpen && !externalApplication ? (
-    <button type="button" className={primaryOnly ? "wsl-premium-manual" : "wgd-offer-primary"} onClick={() => {
+    <button type="button" className={primaryOnly ? "wsl-premium-manual" : "wgd-offer-primary"} onClick={async () => {
+      if(opening.current)return;
       const path = offerDealRoomPath(result, mode === "sell" ? "sale" : kind, shared.articleId);
-      if (requireAuth(path)) navigate(path);
+      if (!requireAuth(path)) return;
+      if (mode !== "sell" && kind !== "opportunity" && /^(article|catalog):/.test(result.fabric_id) && (result.price_min ?? result.price_max ?? 0)>0) {
+        opening.current=true;
+        try { await openInterestedDiscussion(result,navigate); }
+        catch(error) { toast.error(error instanceof Error?error.message:"Cet échange n’a pas pu être ouvert. Réessayez."); }
+        finally {opening.current=false;}
+      } else navigate(path);
     }}>
       <HeartHandshake size={16} aria-hidden="true" />{reachable ? (quoteRequired ? "Demander le prix" : (primaryLabel ?? offerPrimaryLabel(mode === "sell" ? "sale" : kind))) : "Ouvrir l’échange"}
     </button>
