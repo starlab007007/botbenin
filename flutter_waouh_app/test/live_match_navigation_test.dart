@@ -9,7 +9,7 @@ import 'package:waouh_app_native/live/live_thread_flow.dart';
 import 'package:waouh_app_native/live/live_widgets.dart';
 
 void main() {
-  testWidgets('Intéressé pousse une nouvelle page Chat Meet', (tester) async {
+  testWidgets('Intéressé sélectionne le chat existant', (tester) async {
     final match = LiveMatch(
       key: 'pending_interest_route-test',
       articleId: 'article-route',
@@ -35,9 +35,9 @@ void main() {
           ),
         ),
         GoRoute(
-          path: '/app/chat/match/:key',
+          path: '/app/chat',
           builder: (context, state) => Scaffold(
-            body: Text('MATCH:${state.pathParameters['key']}'),
+            body: Text('MATCH:${state.uri.queryParameters['match_key']}'),
           ),
         ),
       ],
@@ -52,8 +52,8 @@ void main() {
 
     expect(find.text('MATCH:art_article-route_buyer_seller-route'),
         findsOneWidget);
-    expect(router.canPop(), isTrue);
-    router.pop();
+    expect(router.canPop(), isFalse);
+    router.go('/');
     await tester.pumpAndSettle();
     expect(find.text('Intéressé'), findsOneWidget);
   });
@@ -100,9 +100,9 @@ void main() {
           ),
         ),
         GoRoute(
-          path: '/app/chat/match/:key',
+          path: '/app/chat',
           builder: (context, state) => Scaffold(
-            body: Text('MATCH:${state.pathParameters['key']}'),
+            body: Text('MATCH:${state.uri.queryParameters['match_key']}'),
           ),
         ),
       ],

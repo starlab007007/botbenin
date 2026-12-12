@@ -54,8 +54,22 @@ String buildWaouhAuthRoute(String next) {
 /// Legacy server notification links and the native room route refer to the same room.
 /// Preserve the query so authentication can resume the precise conversation.
 String? canonicalWaouhRoomRoute(Uri uri) {
-  if (uri.hasScheme || uri.hasAuthority || uri.path != '/app/chat') return null;
-  final roomId = uri.queryParameters['room_id']?.trim() ?? '';
-  if (roomId.isEmpty) return null;
-  return uri.replace(path: '/app/chat/room').toString();
+  if (uri.hasScheme || uri.hasAuthority) return null;
+  if (uri.path == '/app/chat/room' || uri.path == '/app/deal-room') {
+    return uri.replace(path: '/app/chat').toString();
+  }
+  if (uri.path == '/app/chat/waouh') {
+    return uri.replace(path: '/app/chat', queryParameters: {
+      ...uri.queryParameters, 'bot': '1',
+    }).toString();
+  }
+  if (uri.path.startsWith('/app/chat/match/')) {
+    return uri.replace(path: '/app/chat', queryParameters: {
+      ...uri.queryParameters, 'match_key': uri.pathSegments.last,
+    }).toString();
+  }
+  return null;
 }
+
+/// Query selectors refer to private discussions although the chat landing is public.
+bool requiresWaouhChatTargetAuthentication(Uri uri) => uri.path == '/app/chat' && uri.queryParameters.keys.any(const {'room_id','fabric_id','component_id','match_key','bot'}.contains);

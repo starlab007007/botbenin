@@ -382,7 +382,7 @@ export function WaouhMatchChatList({
       localStorage.setItem(PENDING_OPEN_KEY, JSON.stringify(filtered.slice(-10)));
     } catch {}
 
-    navigate("/app/chat/waouh");
+    navigate("/app/chat");
     // Also dispatch for the case where the screen is already mounted.
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent("waouh:open-match-chat", { detail }));

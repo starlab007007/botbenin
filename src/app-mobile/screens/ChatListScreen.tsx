@@ -10,7 +10,6 @@ import { useMobileAuth } from "../hooks/useMobileAuth";
 import { useMobileProfile } from "../hooks/useMobileProfile";
 import { useUnreadCounts } from "../hooks/useUnreadCounts";
 import { useWaouhIdentity } from "../hooks/useWaouhIdentity";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Search, Plus, ShoppingBag, Menu, Radar as RadarIcon, Sparkles, PanelLeftClose, PanelLeftOpen, ArrowUp, Tag, Globe2, MessageSquareText, MessagesSquare } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -74,7 +73,6 @@ function formatStamp(iso: string) {
 export default function ChatListScreen() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const isMobile = useIsMobile();
 
   // Force re-render on viewport changes so the 2-col layout toggles smoothly
   const [, setVw] = useState<number>(() => (typeof window !== "undefined" ? window.innerWidth : 0));
@@ -83,11 +81,12 @@ export default function ChatListScreen() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
+  const isDesktop = true; // the same workspace is used at every authenticated viewport
   // Espace de chat : conversation au premier plan, Échanges / Statuts / Radar dans un tiroir (épinglable sur grand écran).
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPinned, setDrawerPinned] = useState<boolean>(() => readDrawerPinned());
-  const spaceMode = chatSpaceMode(typeof window !== "undefined" ? window.innerWidth : 0, drawerPinned);
+  const layout = chatSpaceMode(typeof window !== "undefined" ? window.innerWidth : 0, drawerPinned);
+  const spaceMode = layout === "stack" ? "drawer" : layout;
   const togglePinned = () => {
     const next = !drawerPinned;
     setDrawerPinned(next);
@@ -140,12 +139,12 @@ export default function ChatListScreen() {
    */
   const sendGuided = (ask: GuidedAskInput) => {
     if (!queueGuidedAsk(ask)) return;
-    if (spaceMode !== "stack") {
+    if (!isGuest) {
       setDrawerOpen(false);
       setActiveConvId(null);
       matchChats.setActiveKey("main");
     } else {
-      navigate("/app/chat/waouh");
+      navigate("/app/chat");
     }
   };
   const askQuick = (kind: QuickAskKind) => {
@@ -195,6 +194,17 @@ export default function ChatListScreen() {
   }, [isDesktop]);
 
   const isGuest = !user;
+  const hasRoom = params.has("room_id") || params.has("fabric_id") || params.has("component_id");
+  useEffect(() => {
+    if (!hasRoom || !ready) return;
+    if (!user) { navigate(buildWaouhAuthRedirect("/app/chat?" + params.toString()), { replace: true }); return; }
+    setActiveConvId(null); setDrawerOpen(false);
+  }, [hasRoom, ready, user, params, navigate]);
+  useEffect(() => {
+    if (params.get("new") !== "1" || !user) return;
+    setActiveConvId(null); matchChats.setActiveKey("main"); setNewWaouhCounter(n => n + 1);
+    const next = new URLSearchParams(params); next.delete("new"); setParams(next, {replace:true});
+  }, [params, user, setParams, matchChats.setActiveKey]);
 
   useEffect(() => {
     if (!ready) return;
@@ -313,24 +323,24 @@ export default function ChatListScreen() {
     return false;
   };
   const openWaouh = () => {
-    if (!requireAuth("/app/chat/waouh")) return;
+    if (!requireAuth("/app/chat")) return;
     if (isDesktop) {
       setDrawerOpen(false);
       setActiveConvId(null);
       matchChats.setActiveKey("main");
     } else {
-      navigate("/app/chat/waouh");
+      navigate("/app/chat");
     }
   };
   const openNewWaouh = () => {
-    if (!requireAuth("/app/chat/waouh?new=1")) return;
+    if (!requireAuth("/app/chat?new=1")) return;
     if (isDesktop) {
       setDrawerOpen(false);
       setActiveConvId(null);
       matchChats.setActiveKey("main");
       setNewWaouhCounter((n) => n + 1);
     } else {
-      navigate("/app/chat/waouh?new=1");
+      navigate("/app/chat?new=1");
     }
   };
   const openConv = (id: string) => {
@@ -536,7 +546,7 @@ export default function ChatListScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepLinkedTab]);
 
-  if (spaceMode !== "stack" && !isGuest) {
+  if (!isGuest) {
     const totalUnread = Object.values(unread).reduce((sum, n) => sum + (n || 0), 0);
     const unreadLabel = unreadBadge(totalUnread);
     const openDrawerOn = (next: ChatTab) => { setChatTab(next); setDrawerOpen(true); };

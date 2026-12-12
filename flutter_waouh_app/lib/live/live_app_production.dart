@@ -17,8 +17,7 @@ import 'live_avatar_screen.dart';
 import 'live_bot_home.dart' show LiveAvatarHomeScreen;
 import 'live_controller.dart';
 import 'live_controller_v2.dart';
-import 'live_inbox_production.dart';
-import 'live_match_chat_v2.dart';
+import 'live_chat_workspace.dart';
 import 'live_error_fallback.dart';
 import 'live_frontend_modules.dart';
 import 'live_guardian.dart';
@@ -26,7 +25,6 @@ import 'live_menu_sheet.dart';
 import 'live_models.dart';
 import 'live_missions_screen.dart';
 import 'live_premium_journey_screen.dart';
-import 'live_deal_room.dart';
 import 'live_quick_ask.dart';
 import 'live_notifications_screen_v2.dart';
 import 'live_onboarding.dart';
@@ -171,7 +169,8 @@ GoRouter _router(legacy.AuthController auth) => GoRouter(
     if (canonicalRoom != null) return canonicalRoom;
     final path = state.uri.path;
     final isAuthRoute = path.startsWith('/app/auth');
-    if (!auth.signedIn && requiresWaouhAuthentication(path)) {
+    final chatTarget = requiresWaouhChatTargetAuthentication(state.uri);
+    if (!auth.signedIn && (requiresWaouhAuthentication(path) || chatTarget)) {
       return buildWaouhAuthRoute(state.uri.toString());
     }
     if (auth.signedIn && isAuthRoute) {
@@ -199,20 +198,10 @@ GoRouter _router(legacy.AuthController auth) => GoRouter(
       routes: [
         GoRoute(
           path: '/app/chat',
-          builder: (_, __) => const LiveInboxProductionScreen(),
-        ),
-        GoRoute(
-          path: '/app/chat/waouh',
-          builder: (_, __) => const LiveMainChatScreen(),
-        ),
-        GoRoute(
-          path: '/app/chat/match/:key',
-          builder: (_, state) => LiveMatchChatV2(
-            matchKey: state.pathParameters['key']!,
-            initial: state.extra as LiveMatch?,
+          builder: (_, state) => LiveChatWorkspace(
+            uri: state.uri, initial: state.extra is LiveMatch ? state.extra as LiveMatch : null,
           ),
         ),
-        GoRoute(path: '/app/chat/room', builder: (_, state) => LiveDealRoomScreen(key:ValueKey(state.uri.toString()),roomId:state.uri.queryParameters['room_id'],componentId:state.uri.queryParameters['component_id'],fabricId:state.uri.queryParameters['fabric_id'],saleArticleId:state.uri.queryParameters['sale_article_id'],decisionVersion:state.uri.queryParameters['decision_version'],delegate:state.uri.queryParameters['delegate']=='1')),
         GoRoute(
           path: '/app/chat/:id',
           builder: (_, state) => LiveConversationScreen(
@@ -249,7 +238,7 @@ GoRouter _router(legacy.AuthController auth) => GoRouter(
         ),
         GoRoute(path: '/app/muse', redirect: (_, __) => '/app/avatar'),
         GoRoute(path: '/app/premium', builder: (_, state) => LivePremiumJourneyScreen(missionId:state.uri.queryParameters['mission_id'],componentId:state.uri.queryParameters['component_id'])),
-        GoRoute(path: '/app/deal-room', redirect: (_, state) => state.uri.replace(path: '/app/chat/room').toString()),
+        GoRoute(path: '/app/deal-room', redirect: (_, state) => state.uri.replace(path: '/app/chat').toString()),
         GoRoute(
           path: '/app/missions',
           builder: (_, state) => LiveMissionsScreen(
@@ -435,8 +424,8 @@ class LiveProductionShell extends StatelessWidget {
     return LiveAvatarBannerHost(
       events: liveAvatarNoticeFeed(legacy.supabase),
       // Sur le chat de l'avatar les bulles sont déjà visibles : pas de bannière en double.
-      enabled: !path.startsWith('/app/chat/waouh'),
-      onOpen: () => context.go('/app/chat/waouh'),
+      enabled: !path.startsWith('/app/chat'),
+      onOpen: () => context.go('/app/chat?bot=1'),
       child: Scaffold(
         body: Column(
           children: [

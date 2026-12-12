@@ -201,9 +201,9 @@ Future<bool> openLiveExternalInterest(
 Future<void> showLiveInterestedMatch(
     BuildContext context, LiveMatch match) async {
   if (!context.mounted) return;
-  final path = '/app/chat/match/${Uri.encodeComponent(match.key)}';
+  final path = Uri(path: '/app/chat', queryParameters: {'match_key': match.key}).toString();
   final router = GoRouter.of(context);
-  if (router.routeInformationProvider.value.uri.path == path) return;
+  if (router.routeInformationProvider.value.uri.toString() == path) return;
   // A Radar sheet or a Navigator page need not have its own GoRouterState.
   router.go(path, extra: match);
 }
@@ -216,7 +216,22 @@ Future<void> openLiveInterestedDiscussion(
   if (item.fabricId.trim().isEmpty) {
     throw const LiveLegacyInterestException('Annonce indisponible. Revenez aux résultats.');
   }
-  context.push(Uri(path: '/app/chat/room', queryParameters: {
+  final family = item.fabricId.split(':').first;
+  if (const ['article','catalog'].contains(family) && (item.priceMin ?? item.priceMax ?? 0)>0) {
+    try {
+      await openLiveLegacyInterest(context,item);
+      return;
+    } on FunctionException catch (error) {
+      final details=error.details;
+      if(details is Map && details['code']=='unified_room_required' && details['deal_room_id'] is String) {
+        if(context.mounted) context.go(Uri(path:'/app/chat',queryParameters:{'room_id':details['deal_room_id'] as String}).toString());
+        return;
+      }
+      if(details is! Map || details['code']!='price_missing') rethrow;
+    }
+  }
+  if(!context.mounted)return;
+  context.go(Uri(path: '/app/chat', queryParameters: {
     'fabric_id': item.fabricId,
     'unified': '1',
   }).toString());

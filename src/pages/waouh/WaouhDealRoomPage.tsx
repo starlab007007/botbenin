@@ -42,7 +42,7 @@ export const externalContactText = (contact: any): string => {
 };
 const roomError=(e:unknown)=>isStaleAgreement(e)?staleAgreementMessage:errors[(e as Error).message]||'Cette action n’a pas pu être confirmée. Actualisez puis réessayez.';
 const LABELS:Record<string,string>={quantity:'Quantité',scope:'Périmètre',deadline:'Remise / délai',payment:'Paiement convenu',exclusions:'Exclusions',expected_result:'Résultat attendu'};
-export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
+export default function WaouhDealRoomPage({onBack,embedded=false}:{onBack?:()=>void;embedded?:boolean}){
  const {user}=useAuth(),[params,setParams]=useSearchParams(),id=params.get('room_id'),navigate=useNavigate();
  const [retryOpen,setRetryOpen]=useState(0);
  const entering=!!(params.get('fabric_id')||params.get('component_id'));
@@ -136,16 +136,16 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const progress=steps.length ? steps.filter(step=>step.state==='complete').length/steps.length : 0;
  const leave=()=>{if(onBack){onBack();return;}setParams({});};
  return <main className={activeRoom?'wr wr-immersive':'wr'}>
- <header className="wr-topbar">
+ {!embedded&&<header className="wr-topbar">
   <button type="button" className="wr-icon" aria-label={onBack?'Retour au chat':'Retour'} onClick={leave}><ArrowLeft size={20}/></button>
   {activeRoom?<div className="wr-chat-identity"><BotLiveAvatar size={38}/><div><strong>WAOUH One</strong><small>Deal Room · {bot?'Bot vous accompagne':'Échange direct'}</small></div></div>:<strong>WAOUH</strong>}
   <button type="button" className="wr-icon" aria-label="Actualiser" title="Actualiser" disabled={busy} onClick={()=>{if(entering){setError('');setRetryOpen(value=>value+1);}else void load();}}><RefreshCw size={17}/><span className="sr-only">Actualiser</span></button>
- </header>
+ </header>}
  {activeRoom&&room&&<div className="wr-chat-context">
-  <nav className="wr-chat-tabs" aria-label="Espace WAOUH">
+  {!embedded&&<nav className="wr-chat-tabs" aria-label="Espace WAOUH">
    <button type="button" onClick={leave}><Bot size={16}/> Bot</button>
    <span className="wr-chat-active"><MessagesSquare size={16}/> DEAL ROOM</span>
-  </nav>
+  </nav>}
   <section className="wr-room-hero">
   {room.product?.photos?.[0]&&<img className="wr-room-image" src={room.product.photos[0]} alt="" />}
   <div><h1>{room.title}</h1><p>{[room.city,bot?'Bot mène l’échange':'Vous menez l’échange',activityAt&&`Activité ${activityAt}`].filter(Boolean).join(' · ')}</p></div>
@@ -154,6 +154,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
   <div className="wr-chat-progress" role="progressbar" aria-label={guide?.phase_label||'Avancement de l’échange'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress*100)}><span style={{width:`${progress*100}%`}}/></div>
  </div>}
  <div className={activeRoom?'wr-chat-scroll':'wr-page-content'} ref={chatScroll}>
+ {embedded&&error&&<button className="wr-quiet" disabled={busy} onClick={()=>{if(entering){setError('');setRetryOpen(value=>value+1);}else void load();}}>Réessayer</button>}
  {notice&&<p className="wr-notice" role="status">{notice}</p>}
  {error&&<p className="wr-error" role="alert" ref={errorRef}>{error}</p>}
  {params.get("mandate_failed")==="1"&&room?.control_mode!=="bot"&&<p role="status" className="wr-error">Échange ouvert. Le mandat n’a pas été confirmé. Vous pouvez le reprendre dans les détails de cet échange.</p>}

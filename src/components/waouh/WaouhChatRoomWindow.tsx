@@ -14,7 +14,7 @@ export const hasRoomParams = (search: string) => {
 
 /**
  * Fenêtre « Deal Room » du Chat : le Chat reste la référence, l'échange s'ouvre
- * dans une fenêtre au-dessus de la conversation (même écran, même adresse).
+ * dans le panneau central du chat (même écran, même adresse).
  */
 export function WaouhChatRoomWindow({ children }: { children: ReactNode }) {
   const { search, pathname } = useLocation();
@@ -45,16 +45,16 @@ export function WaouhChatRoomWindow({ children }: { children: ReactNode }) {
   const open = hasRoomParams(search) && !interested;
   return (
     <>
-      {children}
-      {interested && <div className="fixed bottom-20 left-1/2 z-[60] max-w-sm -translate-x-1/2 rounded-2xl border bg-white p-3 shadow-lg" role={error ? 'alert' : 'status'}>
+      <div className={open ? "hidden" : "absolute inset-0"}>{children}</div>
+      {interested && <div className="absolute bottom-20 left-1/2 z-[10] max-w-sm -translate-x-1/2 rounded-2xl border bg-white p-3 shadow-lg" role={error ? 'alert' : 'status'}>
         {error || 'Ouverture de votre échange…'}
         {error && <button className="ml-2 font-semibold text-emerald-700" onClick={() => setRetry(v => v + 1)}>Réessayer</button>}
       </div>}
       {open && (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-[#f6f8fc]" role="dialog" aria-label="Deal Room">
-          <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="absolute inset-0 flex flex-col bg-[#f6f8fc]" role="region" aria-label="Deal Room">
+          <div className="min-h-0 flex-1 overflow-hidden">
             <Suspense fallback={<p className="p-4 text-sm text-slate-500">Chargement…</p>}>
-              <WaouhDealRoomPage onBack={() => {
+              <WaouhDealRoomPage embedded onBack={() => {
                 const next = new URLSearchParams(search);
                 for (const key of ['room_id', 'component_id', 'fabric_id', 'sale_article_id', 'unified', 'delegate', 'propose', 'offer', 'decision_version']) next.delete(key);
                 navigate({pathname, search: next.toString()}, {replace: true});

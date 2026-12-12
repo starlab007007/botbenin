@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildGuidedAsk, guidedAskFromSearchParams, guidedAskText, guidedKindFrom, openGuidedChat, peekGuidedAsk, queueGuidedAsk, takeGuidedAsk } from "../guidedAsk";
+import { buildGuidedAsk, guidedChatPath, guidedAskFromSearchParams, guidedAskText, guidedKindFrom, openGuidedChat, peekGuidedAsk, queueGuidedAsk, takeGuidedAsk } from "../guidedAsk";
 import { isChatSearchGoal } from "@/lib/waouh/chatSearchGoal";
 
 const memory = () => {
@@ -8,6 +8,7 @@ const memory = () => {
 };
 
 describe("recherche guidée → moteur du Chat", () => {
+  it("uses one chat route on all viewports",()=>{expect(guidedChatPath(360)).toBe("/app/chat");expect(guidedChatPath(1440)).toBe("/app/chat");});
   it("écrit une phrase que le Chat reconnaît comme une recherche, pour chaque entrée", () => {
     for (const kind of ["acheter", "trouver", "demander", "opportunite", "service", "prestation"] as const) {
       const text = guidedAskText({ kind, q: "climatiseur 1,5 CV", city: "Cotonou", budget: "250000" });

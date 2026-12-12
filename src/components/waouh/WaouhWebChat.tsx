@@ -9,7 +9,7 @@ import { GUIDED_ASK_EVENT, takeGuidedAsk } from "@/lib/waouh/guidedAsk";
 import { assertChatResponse, normalizeChatReply, mergeChatRows, reconcileChatResponse } from "@/lib/chatReply";
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { WaouhMessageText } from "./WaouhMessageText";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 
 import { Button } from "@/components/ui/button";
@@ -196,6 +196,11 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
   const [sending, setSending] = useState(false);
   const [chatSearch, setChatSearch] = useState<ChatSearch | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const chatLocation = useLocation();
+  useEffect(() => {
+    const p = new URLSearchParams(chatLocation.search);
+    if (p.has("room_id") || p.has("fabric_id") || p.has("component_id")) setSearchOpen(false);
+  }, [chatLocation.search]);
   const [watchBusy, setWatchBusy] = useState(false);
   useEffect(() => { if (chatSearch?.id) setSearchOpen(true); }, [chatSearch?.id]);
   useEffect(() => {
@@ -206,11 +211,14 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
   useEffect(() => {
     const open = () => setSearchOpen(true);
     const close = () => { setSearchOpen(false); setChatSearch(null); };
+    const switchToDeal = () => setSearchOpen(false);
+    window.addEventListener("waouh:open-match-chat", switchToDeal);
     window.addEventListener("waouh:chat-search-open", open);
     window.addEventListener("waouh:chat-search-close", close);
     return () => {
       window.removeEventListener("waouh:chat-search-open", open);
       window.removeEventListener("waouh:chat-search-close", close);
+      window.removeEventListener("waouh:open-match-chat", switchToDeal);
       window.dispatchEvent(new CustomEvent("waouh:chat-search", { detail: null }));
     };
   }, []);

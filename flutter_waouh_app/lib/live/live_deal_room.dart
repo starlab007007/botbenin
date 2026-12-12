@@ -124,7 +124,9 @@ class LiveDealRoomService {
 }
 
 class LiveDealRoomScreen extends StatefulWidget {
- const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion});
+ const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion,this.embedded=false,this.onClose,this.onResolved});
+ final bool embedded;final VoidCallback? onClose;
+ final void Function(String id,String title)? onResolved;
  final String? roomId,query,city,componentId,fabricId,saleArticleId,decisionVersion;final bool delegate;final LiveDealRoomService? service;final String? ownerScope;
  @override State<LiveDealRoomScreen> createState()=>_LiveDealRoomScreenState();
 }
@@ -179,7 +181,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
           reviewVersion=int.tryParse(widget.decisionVersion!);
         }
       }
-    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
+    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(nextId!=null)widget.onResolved?.call(nextId,'${data['title']??'Échange'}');if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
   }catch(e){if(mounted&&generation==v)setState(()=>error=roomError(e));}finally{refreshing=false;}
  }
  Future<Map<String,dynamic>?> act(String action,[Map<String,dynamic> p=const {}]) async {
@@ -495,6 +497,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  }
 
  void leaveRoom() {
+  if(widget.onClose!=null){widget.onClose!();return;}
   if(Navigator.of(context).canPop()){
    Navigator.of(context).pop();
    return;
@@ -539,7 +542,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final completed=steps is List?steps.whereType<Map>().where((step)=>step['state']=='complete').length:0;
   final progress=steps is List&&steps.isNotEmpty?completed/steps.length:0.0;
   return ColoredBox(color:Colors.white,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    if(MediaQuery.viewInsetsOf(context).bottom==0)Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
+    if(!widget.embedded&&MediaQuery.viewInsetsOf(context).bottom==0)Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
      OutlinedButton.icon(onPressed:()=>context.push('/app/chat/waouh'),icon:const Icon(Icons.smart_toy_outlined,size:16),label:const Text('Bot')),
      const SizedBox(width:8),
      Expanded(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),decoration:BoxDecoration(color:const Color(0xFF087F79),borderRadius:BorderRadius.circular(14)),child:const Row(children:[Icon(Icons.forum_outlined,size:17,color:Colors.white),SizedBox(width:7),Expanded(child:Text('DEAL ROOM',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w800),overflow:TextOverflow.ellipsis))]))),
@@ -594,7 +597,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final roomMessages=r?['messages'] as List? ?? [];
   return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF087F79))),child:Scaffold(
    backgroundColor:const Color(0xFFF6F8FC),
-   appBar:AppBar(
+   appBar:widget.embedded?null:AppBar(
     title:activeRoom?Row(children:[Image.asset('assets/bot/bot_avatar.png',width:38,height:38),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('WAOUH One',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(bot?'Deal Room · Bot vous accompagne':'Deal Room · Échange direct',style:const TextStyle(fontSize:12,color:Color(0xFF59677E)),maxLines:1,overflow:TextOverflow.ellipsis)]))]):const Text('WAOUH'),
     backgroundColor:Colors.white,
     centerTitle:false,
@@ -604,7 +607,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
    body:SafeArea(child:Column(children:[
    if(activeRoom&&r!=null)roomHeader(r,a,guide),
    Expanded(child:ListView(controller:chatScroll,padding:const EdgeInsets.fromLTRB(12,10,12,16),children:[
-   if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(busy||searching)const LinearProgressIndicator(),
+   if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(widget.embedded&&error.isNotEmpty)button('Réessayer',load),if(busy||searching)const LinearProgressIndicator(),
    if(!activeRoom)...[
     Row(children:[Image.asset('assets/bot/bot_avatar.png',width:64),const SizedBox(width:12),const Expanded(child:Text('Que cherchez-vous ?',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)))]),
     LiveDealGuidance(guide:searchRoomGuidance(searching,offers.isNotEmpty)),

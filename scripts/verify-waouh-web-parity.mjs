@@ -5,7 +5,10 @@ const app = read("src/App.tsx");
 const flutter = read("flutter_waouh_app/lib/live/live_app_production.dart");
 const tabs = read("src/app-mobile/layouts/BottomTabBar.tsx");
 const shell = read("src/app-mobile/layouts/MobileShell.tsx");
-const chat = read("src/app-mobile/screens/WaouhChatScreen.tsx");
+const chat = read("src/app-mobile/screens/ChatListScreen.tsx");
+const chatWorkspace = read("src/components/waouh/WaouhEmbeddedWorkspace.tsx");
+const nativeChatWorkspace = read("flutter_waouh_app/lib/live/live_chat_workspace.dart");
+const nativeAccess = read("flutter_waouh_app/lib/live/access_policy.dart");
 // Source unique des modules (barre latérale PC, rail tablette, menu complet mobile).
 const sidebar = read("src/erp/WebErpShell.tsx") + "\n" + read("src/erp/navigation.ts");
 const viewportTier = read("src/app-mobile/hooks/useViewportTier.ts");
@@ -21,8 +24,6 @@ const must = (content, token, message = token) => {
 const flutterRoutes = [...flutter.matchAll(/path:\s*'([^']+)'/g)].map((match) => match[1]);
 const requiredFlutterRoutes = [
   "/app/chat",
-  "/app/chat/waouh",
-  "/app/chat/match/:key",
   "/app/chat/:id",
   "/app/notifications",
   "/app/ia",
@@ -96,8 +97,12 @@ must(shell, "WorkspaceMenuSheet", "MobileShell must expose the full module menu"
 must(shell, "TabletRail", "MobileShell must render the tablet rail");
 must(menuSheet, "@/erp/navigation", "Mobile menu must read the single module source");
 must(tabletRail, "onOpenMenu", "Tablet rail must open the full module menu");
-must(chat, "window.innerWidth >= 1180", "WAOUH chat breakpoint must match MobileShell");
-if (chat.includes("window.innerWidth >= 768")) fail("Tablet still redirects away from Avatar chat");
+must(chat, "layout === \"stack\" ? \"drawer\" : layout", "All authenticated viewports use the embedded chat workspace");
+must(chatWorkspace, "<WaouhChatRoomWindow>", "Existing rooms must stay inside the chat workspace");
+must(nativeChatWorkspace, "LiveMatchChatV2", "Existing matches must stay inside Flutter chat");
+must(nativeChatWorkspace, "LiveDealRoomScreen", "Existing rooms must stay inside Flutter chat");
+must(nativeAccess, "uri.path.startsWith('/app/chat/match/')", "Legacy match links must normalize without a separate route");
+if(flutterRoutes.includes("/app/chat/match/:key") || flutterRoutes.includes("/app/chat/room")) fail("Flutter has a separate Deal Room route");
 
 // Bots, Partenaires, Boutiques, Ventes, Diffusion… sont dans « Menu » (liste complète = barre latérale PC).
 const expectedTabs = [

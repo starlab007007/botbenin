@@ -107,7 +107,7 @@ String liveMatchRouteKey(LiveMatch match) {
 }
 
 String liveMatchChatLocation(LiveMatch match) =>
-    '/app/chat/match/${Uri.encodeComponent(liveMatchRouteKey(match))}';
+    Uri(path: '/app/chat', queryParameters: {'match_key': liveMatchRouteKey(match)}).toString();
 
 /// Une route canonique article × rôle × interlocuteur ne doit jamais être
 /// remplacée au moment où le thread autoritaire apparaît. Le remplacement est
@@ -122,15 +122,8 @@ bool liveShouldReplaceLegacyMatchRoute({
   return current.startsWith('pending_interest_');
 }
 
-/// Ouvre toujours le Chat Meet dans une nouvelle page de navigation.
-/// L'utilisation de `push` est volontaire : `go` remplace la route courante
-/// et peut rester masqué lorsqu'une fiche Statut ou une route impérative est
-/// encore au-dessus du routeur.
-Future<T?> livePushMatchChat<T>(
-  BuildContext context,
-  LiveMatch match,
-) =>
-    GoRouter.of(context).push<T>(
-      liveMatchChatLocation(match),
-      extra: match,
-    );
+/// Select the existing chat workspace, never push a second Deal Room screen.
+Future<T?> livePushMatchChat<T>(BuildContext context, LiveMatch match) async {
+  GoRouter.of(context).go(liveMatchChatLocation(match),extra:match);
+  return null;
+}

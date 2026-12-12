@@ -54,7 +54,7 @@ export default function WaouhMatchDeepLinkPage() {
       } catch {}
     }
 
-    navigate(window.innerWidth >= 1180 ? "/" : "/app/chat/waouh", { replace: true });
+    navigate("/app/chat", { replace: true });
   }, [key, navigate]);
 
   return (

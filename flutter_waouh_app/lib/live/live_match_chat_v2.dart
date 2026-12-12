@@ -23,7 +23,9 @@ import 'live_widgets.dart';
 
 import 'user_message.dart';
 class LiveMatchChatV2 extends StatefulWidget {
-  const LiveMatchChatV2({super.key, required this.matchKey, this.initial});
+  const LiveMatchChatV2({super.key, required this.matchKey, this.initial, this.embedded = false, this.onClose});
+  final bool embedded;
+  final VoidCallback? onClose;
   final String matchKey;
   final LiveMatch? initial;
 
@@ -130,7 +132,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
       _messageStream = _controller.matchMessages(found);
     });
 
-    if (replacePendingRoute) {
+    if (replacePendingRoute && !widget.embedded) {
       final router = GoRouter.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -572,7 +574,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
     final match = _match;
     if (match == null) {
       return Scaffold(
-        appBar: const LiveHeader(
+        appBar: widget.embedded ? null : const LiveHeader(
           title: 'Discussion produit',
           subtitle: 'Ouverture de la conversation…',
           back: true,
@@ -638,7 +640,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
         _pendingSeed != null && liveIsProvisionalInterestedMatch(_pendingSeed!);
     return Scaffold(
       backgroundColor: const Color(0xFFF6F9F8),
-      appBar: LiveHeader(
+      appBar: widget.embedded ? null : LiveHeader(
         title: 'WAOUH One',
         subtitle: pendingThread
             ? 'Connexion sécurisée · ${match.title}${match.city == null ? '' : ' · ${match.city}'}'
@@ -652,7 +654,7 @@ class _LiveMatchChatV2State extends State<LiveMatchChatV2> {
                   onPressed: () async {
                     await controller.archiveMatch(match, true);
                     if (!mounted) return;
-                    Navigator.of(context).pop();
+                    if (widget.onClose != null) { widget.onClose!(); } else { Navigator.of(context).pop(); }
                   },
                   icon: const Icon(Icons.archive_outlined),
                 ),

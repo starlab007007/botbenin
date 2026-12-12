@@ -823,7 +823,7 @@ class _LiveNexusScreenState extends State<LiveNexusScreen> {
       final result = await LiveDealRoomService(legacy.supabase).call('open', {
         'fabric_id': item.fabricId, 'confirmed': true, if (sale != null) 'sale_article_id': sale,
       });
-      if (mounted) context.push(Uri(path: '/app/chat/room', queryParameters: {
+      if (mounted) context.go(Uri(path: '/app/chat', queryParameters: {
         'room_id': '${result['deal_room_id']}', if (_activeKind != 'opportunity') 'propose': '1',
       }).toString());
     } catch (error) { if (mounted) notice(roomError(error)); }
@@ -1147,7 +1147,7 @@ class _LiveNexusScreenState extends State<LiveNexusScreen> {
     try {
       final id = await delegateRoomToBot(LiveDealRoomService(legacy.supabase), fabricId: item.fabricId,
         city: _lastCity, budgetMax: selling?null:limit,priceFloor:selling?limit:null, saleArticleId: selling ? _articleId : null, alternates: fallbacks);
-      if (mounted) context.push('/app/chat/room?room_id=$id');
+      if (mounted) context.go('/app/chat?room_id=$id');
     } catch (error) { if (mounted) notice(roomError(error)); }
   }
 

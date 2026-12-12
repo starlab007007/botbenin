@@ -141,8 +141,8 @@ export function takeGuidedAsk(store: Store | null = safeStore(), now = Date.now(
 }
 
 /** Écran du Chat qui reçoit la demande : espace Chat sur grand écran, conversation Bot sur téléphone. */
-export function guidedChatPath(width: number = typeof window !== "undefined" ? window.innerWidth : 0): string {
-  return Number.isFinite(width) && width >= 768 ? "/app/chat" : "/app/chat/waouh";
+export function guidedChatPath(_width: number = typeof window !== "undefined" ? window.innerWidth : 0): string {
+  return "/app/chat";
 }
 
 const NEXUS_KIND: Record<string, GuidedKind> = {
