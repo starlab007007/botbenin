@@ -105,6 +105,9 @@ void main(){
   expect(find.text('Reprendre la main'),findsNothing);
   expect(find.text('Accord confirmé'),findsNothing);
   final composer=find.byWidgetPredicate((w)=>w is TextField&&w.decoration?.labelText=='Votre message');
+  expect(find.text('WAOUH One'),findsOneWidget);
+  expect(find.text('DEAL ROOM'),findsOneWidget);
+  expect(composer.hitTestable(),findsOneWidget,reason:'the chat composer stays visible without scrolling');
   await tester.scrollUntilVisible(composer.hitTestable(),120,scrollable:find.byType(Scrollable).first);
   await tester.pumpAndSettle();
   expect(composer.hitTestable(),findsOneWidget);

@@ -98,3 +98,18 @@ a.wr-primary{display:flex;align-items:center;justify-content:center;min-height:4
 .wr-journey-progress p{margin:4px 0}
 .wr-journey-progress button{margin:6px 6px 0 0}
 .wr-sheet > .wr-journey-progress{clear:both;margin:12px 0}
+
+/* Shared WAOUH One chat shell: same conversation-first pattern on Web and Flutter. */
+.wr.wr-immersive{--primary:#087f79;width:100%;height:100%;min-height:0;max-width:none;padding:0;display:flex;flex-direction:column;overflow:hidden;background:#f5f8fb}
+.wr-immersive .wr-topbar{flex:none;margin:0;padding:6px 12px;background:white;border-bottom:1px solid #e0ebe9;text-align:left}
+.wr-chat-identity{display:flex;min-width:0;align-items:center;gap:8px}.wr-chat-identity strong,.wr-chat-identity small{display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wr-chat-identity>div{min-width:0}.wr-chat-identity strong{font-size:1rem;color:#0f172a}.wr-chat-identity small{font-size:.75rem}
+.wr-chat-context{flex:none;background:#fff;border-bottom:1px solid #e0ebe9}
+.wr-chat-tabs{display:flex;gap:8px;padding:6px 12px;border-bottom:1px solid #e0ebe9}.wr-chat-tabs button,.wr-chat-active{display:inline-flex;align-items:center;gap:6px;border-radius:14px;font-size:.82rem;padding:7px 12px;min-height:38px}.wr-chat-active{background:#087f79;color:#fff;font-weight:800;flex:1;max-width:240px}
+.wr-chat-context .wr-room-hero{padding:7px 12px 9px;grid-template-columns:minmax(0,1fr) auto}.wr-chat-context .wr-room-hero:has(img){grid-template-columns:44px minmax(0,1fr) auto}.wr-chat-context .wr-room-image{width:44px;height:44px}.wr-chat-context .wr-room-hero h1{font-size:1rem}.wr-chat-context .wr-room-amount strong{color:#087f79}
+.wr-chat-progress{height:4px;background:#e5f5f1}.wr-chat-progress span{display:block;height:100%;background:#0fad89}
+.wr-chat-scroll{flex:1;min-height:0;overflow-y:auto;padding:12px max(12px, calc((100% - 960px)/2)) 16px;overscroll-behavior:contain;background:#f5f8fb}
+.wr-chat-scroll .wr-journey{padding:12px;border-radius:18px;box-shadow:none}.wr-immersive .wr-primary,.wr-immersive .wr-guide-action{background:#087f79}
+.wr-conversation{margin:12px 0;background:transparent}.wr-conversation h2{text-align:center;color:#64748b;font-size:.75rem}.wr-conversation .wr-messages{margin:10px 0;gap:8px;min-height:0}.wr-conversation .wr-messages article{max-width:84%;min-width:0}.wr-conversation .wr-messages article p{margin:4px 0 0;padding:10px 12px;border:1px solid #dfeae8;border-radius:16px}.wr-conversation .wr-messages .mine p{background:#e0f5ee}.wr-conversation .wr-messages .bot small{color:#087f79;font-weight:800}.wr-conversation .wr-messages small{font-size:.7rem}
+.wr-immersive>.wr-composer{flex:none;background:#fff;border-top:1px solid #e0ebe9;padding:8px max(12px, calc((100% - 960px)/2)) calc(8px + env(safe-area-inset-bottom));margin:0;align-items:center;grid-template-columns:minmax(0,1fr) 44px}.wr-immersive>.wr-composer textarea{background:#f6faf9;border-radius:24px;margin:0;height:auto;max-height:100px;min-height:44px}.wr-immersive>.wr-composer button{border-radius:50%}
+.wr-bot-footer{flex:none;background:#fff;border-top:1px solid #e0ebe9;padding:9px 12px;margin:0;text-align:center;font-size:.8rem;color:#52627a}
+@media(max-height:460px){.wr-chat-context .wr-chat-tabs{display:none}}

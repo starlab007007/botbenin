@@ -1,4 +1,4 @@
-import {ArrowLeft, ArrowUp, RefreshCw} from 'lucide-react';
+import {ArrowLeft, RefreshCw, Send, Bot, MessagesSquare} from 'lucide-react';
 import {WaouhRoomJourney} from '@/components/waouh/WaouhRoomJourney';
 import {roomFlow} from '../../../supabase/functions/_shared/waouh-room-flow';
 import { WaouhMarketVerdict } from "@/components/waouh/WaouhMarketVerdict";
@@ -56,7 +56,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const seen=useRef(''),roomRef=useRef<DealRoom|null>(null);roomRef.current=room;
  const [delivery,setDelivery]=useState({mode:'pickup',address:'',fee:''});
  const [terms,setTerms]=useState({amount:'',quantity:'1',scope:'',deadline:'',exclusions:'À préciser',expected_result:'',payment:''});
- const [conversationOpen,setConversationOpen]=useState<boolean|null>(null);
+ const chatScroll=useRef<HTMLDivElement>(null);
  const [outcomeNote,setOutcomeNote]=useState('');
  const [receiptNote,setReceiptNote]=useState(''),[receiptPhoto,setReceiptPhoto]=useState<string|null>(null),[receiptUploading,setReceiptUploading]=useState(false);
  const addReceiptPhoto=async(files:FileList|null)=>{const raw=files?.[0];if(!raw)return;setReceiptUploading(true);try{const file=await compressImage(raw,{maxDimension:1600,quality:0.82});const ext=(file.name.split('.').pop()||'webp').toLowerCase();const path=`web/${getWaouhSessionId()}/receipt/${crypto.randomUUID()}.${ext}`;const {error}=await supabase.storage.from('waouh-uploads').upload(path,file,uploadOptions(file.type));if(error)throw error;setReceiptPhoto(supabase.storage.from('waouh-uploads').getPublicUrl(path).data.publicUrl);}catch{setError('Photo non ajoutée. Réessayez avec une autre photo.');}finally{setReceiptUploading(false);}};
@@ -66,7 +66,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const privacyOwner=useRef(user?.id);
  useEffect(()=>{if(privacyOwner.current===user?.id)return;privacyOwner.current=user?.id;setRooms([]);setDetail(null);setBudget('');setIssue('');setRules({mode:'autonomous',budget_max:'',price_floor:'',initial_offer:'',duration_hours:72,max_followups:1,active_start:'08:00',active_end:'20:00'});},[user?.id]);
  const load=useCallback(async()=>{if(pending.current)return;const owner=dataOwner.current,v=generation.current;try{const d=await roomCall(id?'get':'list',id?{deal_room_id:id,since:seen.current}:{});if(owner!==dataOwner.current||v!==generation.current)return;setError('');if(id&&d.unchanged)return;if(id)seen.current=String(d.hash||'');if(id)setRoom(previous=>({...d,messages:mergeMessages(previous?.deal_room_id===d.deal_room_id?previous.messages:[],d.messages)}));else setRooms(d.rooms||[]);}catch(e){if(owner===dataOwner.current)setError(roomError(e));}},[id]);
- useEffect(()=>{generation.current++;setReview(null);setRoom(null);setResults([]);setError('');setPanel(delegateIntent.current?'mandate':'');setConversationOpen(null);delegateIntent.current=false;setMessage('');if(!user||entering)return;seen.current='';void load();let t=0;const tick=()=>{t=window.setTimeout(()=>{if(document.visibilityState==='visible')void load();tick();},pollDelay(roomRef.current));};tick();const focus=()=>void load();window.addEventListener('focus',focus);return()=>{generation.current++;window.clearTimeout(t);window.removeEventListener('focus',focus);};},[user?.id,id,entering,load]);
+ useEffect(()=>{generation.current++;setReview(null);setRoom(null);setResults([]);setError('');setPanel(delegateIntent.current?'mandate':'');delegateIntent.current=false;setMessage('');if(!user||entering)return;seen.current='';void load();let t=0;const tick=()=>{t=window.setTimeout(()=>{if(document.visibilityState==='visible')void load();tick();},pollDelay(roomRef.current));};tick();const focus=()=>void load();window.addEventListener('focus',focus);return()=>{generation.current++;window.clearTimeout(t);window.removeEventListener('focus',focus);};},[user?.id,id,entering,load]);
  useEffect(()=>{const fabric=params.get('fabric_id');if(id||!fabric||!user)return;let alive=true;const owner=user.id;void roomCall('open',{fabric_id:fabric,...(params.get('sale_article_id')?{sale_article_id:params.get('sale_article_id')}:{}),confirmed:params.get('delegate')!=='1'}).then(d=>{if(alive&&dataOwner.current===owner){delegateIntent.current=params.get('delegate')==='1';setRoom(d);setParams({room_id:d.deal_room_id,},{replace:true});}}).catch(e=>{if(alive)setError(roomError(e));});return()=>{alive=false;};},[id,user?.id,params,setParams,retryOpen]);
  useEffect(()=>{if(!room)return;const uid=user?.id;const key=`waouh.room.draft:${uid}:${room.deal_room_id}`;setMessage(sessionStorage.getItem(key)||'');},[room?.deal_room_id,user?.id]);
  useEffect(()=>{const component=params.get('component_id');if(id||!component||!user)return;let alive=true;void roomCall('adopt',{component_id:component}).then(d=>{if(alive)setParams({room_id:d.deal_room_id},{replace:true});}).catch(e=>{if(alive)setError(roomError(e));});return()=>{alive=false;};},[id,user?.id,params,setParams,retryOpen]);
@@ -96,7 +96,6 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
   if(action==='rating')return scroll('wr-rating');
   if(action==='issue')return scroll('wr-issue');
   if(action==='message'){
-   setConversationOpen(true);
    window.requestAnimationFrame(()=>scroll('wr-message'));
    return;
   }
@@ -129,17 +128,32 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  const serviceOffer=room?.kind==='service'||room?.kind==='project';
  const activeRoom=!!(id||entering);
  const lastMessage=room?.messages?.at(-1);
- const openConversation=conversationOpen ?? (!bot || !room?.is_owner);
+ const canWrite=!!room&&allowed('message')&&(!bot||!room.is_owner);
  const lastEvent=room?.events?.at(-1);
  const activityAt=waouhDateTime(lastMessage?.created_at ?? lastEvent?.created_at ?? room?.updated_at);
  const nextAt=bot?waouhDateTime(room?.next_run_at):null;
+ const steps=Array.isArray(guide?.steps)?guide.steps:[];
+ const progress=steps.length ? steps.filter(step=>step.state==='complete').length/steps.length : 0;
  const leave=()=>{if(onBack){onBack();return;}setParams({});};
  return <main className={activeRoom?'wr wr-immersive':'wr'}>
  <header className="wr-topbar">
   <button type="button" className="wr-icon" aria-label={onBack?'Retour au chat':'Retour'} onClick={leave}><ArrowLeft size={20}/></button>
-  <strong>{activeRoom?'Mon échange':'WAOUH'}</strong>
+  {activeRoom?<div className="wr-chat-identity"><BotLiveAvatar size={38}/><div><strong>WAOUH One</strong><small>Deal Room · {bot?'Bot vous accompagne':'Échange direct'}</small></div></div>:<strong>WAOUH</strong>}
   <button type="button" className="wr-icon" aria-label="Actualiser" title="Actualiser" disabled={busy} onClick={()=>{if(entering){setError('');setRetryOpen(value=>value+1);}else void load();}}><RefreshCw size={17}/><span className="sr-only">Actualiser</span></button>
  </header>
+ {activeRoom&&room&&<div className="wr-chat-context">
+  <nav className="wr-chat-tabs" aria-label="Espace WAOUH">
+   <button type="button" onClick={leave}><Bot size={16}/> Bot</button>
+   <span className="wr-chat-active"><MessagesSquare size={16}/> DEAL ROOM</span>
+  </nav>
+  <section className="wr-room-hero">
+  {room.product?.photos?.[0]&&<img className="wr-room-image" src={room.product.photos[0]} alt="" />}
+  <div><h1>{room.title}</h1><p>{[room.city,bot?'Bot mène l’échange':'Vous menez l’échange',activityAt&&`Activité ${activityAt}`].filter(Boolean).join(' · ')}</p></div>
+  <div className="wr-room-amount"><strong>{money(a?agreementTotal(room).amount:room.price)}</strong>{(a||room.price!=null)&&<small>{a?'Total':'Prix affiché'}</small>}</div>
+ </section>
+  <div className="wr-chat-progress" role="progressbar" aria-label={guide?.phase_label||'Avancement de l’échange'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress*100)}><span style={{width:`${progress*100}%`}}/></div>
+ </div>}
+ <div className={activeRoom?'wr-chat-scroll':'wr-page-content'} ref={chatScroll}>
  {notice&&<p className="wr-notice" role="status">{notice}</p>}
  {error&&<p className="wr-error" role="alert" ref={errorRef}>{error}</p>}
  {params.get("mandate_failed")==="1"&&room?.control_mode!=="bot"&&<p role="status" className="wr-error">Échange ouvert. Le mandat n’a pas été confirmé. Vous pouvez le reprendre dans les détails de cet échange.</p>}
@@ -152,11 +166,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  <section className="wr-results">{results.map(item=><article className="wr-card" key={item.fabric_id}><button className="wr-product-open" onClick={()=>setDetail(item)}><ProductGallery photos={resultPhotos(item)} title={item.subject||'Offre'}/><h2>{item.subject}</h2><b className="wr-price">{money(item.price_min??item.price_max)}</b><p>{item.city} · Disponibilité à confirmer</p></button>{offerReachable(item)?<div className="wr-grid"><button className="wr-primary" disabled={busy} onClick={()=>void open(item)}>Intéressé</button><button disabled={busy} onClick={()=>void open(item,true)}>Confier à l’avatar</button></div>:<div className="wr-grid">{item.source_url?<a className="wr-primary" href={item.source_url} target="_blank" rel="noopener noreferrer">Voir l’annonce d’origine</a>:<span className="wr-muted">Contact non disponible</span>}</div>}<WaouhDirectContact result={item}/></article>)}</section>
  {!searching&&!results.length&&query&&<p>Aucune offre affichée. Lancez ou ajustez la recherche.</p>}
  {!user&&<p>Connectez-vous pour conserver vos échanges.</p>}<h2>Mes échanges</h2>{rooms.map(r=><button className="wr-card" key={r.deal_room_id} onClick={()=>setParams({room_id:r.deal_room_id})}>{r.title} →</button>)}
- </>:room?<><section className="wr-room-hero">
-  {room.product?.photos?.[0]&&<img className="wr-room-image" src={room.product.photos[0]} alt="" />}
-  <div><h1>{room.title}</h1><p>{[room.city,bot?'Bot mène l’échange':'Vous menez l’échange',activityAt&&`Activité ${activityAt}`].filter(Boolean).join(' · ')}</p></div>
-  {(a||room.price!=null)&&<div className="wr-room-amount"><strong>{money(a?agreementTotal(room).amount:room.price)}</strong><small>{a?'Total':'Prix affiché'}</small></div>}
- </section>
+ </>:room?<>
  <WaouhRoomJourney flow={flow} guide={guide} busy={busy} canReview={!!canAccept} onAction={guideAction} nextAt={nextAt}/>
  {(a?.status==='proposed'||!guide&&a?.status==='accepted')&&<section className="wr-compact-agreement" aria-live="polite">
   <span>{a.status==='accepted'?'Accord confirmé':'Accord'}</span>
@@ -165,11 +175,7 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
  </section>}
  {a?.status==='accepted'&&a.terms?.delivery_mode==='delivery'&&<div className="wr-delivery-box" role="status"><ol className="wr-steps" aria-label="Avancement de la livraison">{[['assigned','Livreur assigné'],['picked_up','En route'],['delivered','Livré']].map(([k,l],i)=><li key={k} data-on={['assigned','picked_up','delivered'].indexOf(dlv?.status||'')>=i}>{l}</li>)}</ol>{!dlv||dlv.status==='none'||dlv.status==='pending'?<p>Un livreur va être assigné automatiquement.</p>:dlv.status==='assigned'?<p>Livreur assigné{dlv.courier_name?` : ${dlv.courier_name}`:''}. {dlv.is_buyer?'Donnez-lui le code à la remise.':'Remettez-lui l’article.'}</p>:dlv.status==='picked_up'?<p>Commande en route.</p>:<p>Livré.</p>}{dlv?.code&&<p className="wr-code">Code de remise <b>{dlv.code}</b></p>}</div>}
  {room.is_owner&&bot&&!room.closed&&guide?.action!=='takeover'&&<button className="wr-quiet" disabled={busy} onClick={()=>void act('takeover',{mandate_revision:room.mandate_revision})}>Reprendre la main</button>}
- <details className="wr-disclosure wr-conversation" open={openConversation} onToggle={e=>{if(guide)setConversationOpen(e.currentTarget.open);}}>
-  <summary>Conversation{lastMessage&&!openConversation&&guide?.status!=='completed'&&<small>{waouhDateTime(lastMessage.created_at)&&`${waouhDateTime(lastMessage.created_at)} · `}{lastMessage.text}</small>}</summary>
- {room.message_cursor&&<button disabled={busy} onClick={()=>void roomCall('get',{deal_room_id:id,before_message:room.message_cursor}).then(d=>setRoom(current=>current?.deal_room_id===d.deal_room_id?{...current,message_cursor:d.message_cursor,messages:mergeMessages(d.messages,current.messages)}:current)).catch(()=>setError('Historique momentanément indisponible.'))}>Messages précédents</button>}<div className="wr-messages" aria-live="polite">{room.messages?.map((m:any)=><article className={m.mine?'mine':''} key={m.id}><small>{m.author_kind==='bot'?'Bot · représente le demandeur':m.mine?'Vous':'Interlocuteur'}{m.created_at&&waouhDateTime(m.created_at)&&<> · <time dateTime={m.created_at}>{waouhDateTime(m.created_at)}</time></>}</small><p>{m.text}</p></article>)}</div>
- {allowed('message')&&(!bot||!room.is_owner)&&<form className="wr-composer" onSubmit={e=>{e.preventDefault();void act('message',{text:message}).then(d=>{if(d){setMessage('');sessionStorage.removeItem(`waouh.room.draft:${user.id}:${id}`);}});}}><label><span className="sr-only">Votre message</span><textarea id="wr-message" placeholder="Votre message" rows={1} value={message} maxLength={2000} onChange={e=>{setMessage(e.target.value);sessionStorage.setItem(`waouh.room.draft:${user.id}:${id}`,e.target.value);}}/></label><button className="wr-primary" aria-label="Envoyer" disabled={busy||!message.trim()}><ArrowUp size={18}/><span className="sr-only">Envoyer</span></button></form>}
- </details>
+
  <details className="wr-disclosure">
   <summary>Détails</summary>
   {room.product?.photos?.length>0&&<ProductGallery photos={room.product.photos} title={room.title} compact/>}
@@ -188,7 +194,15 @@ export default function WaouhDealRoomPage({onBack}:{onBack?:()=>void}){
    <strong>{confirmations.count} confirmation{confirmations.count===1?'':'s'} sur 2 · Version {a.version}</strong>
    <span>Vous · {confirmations.mine?'Confirmé':'En attente'}</span>
    <span>Interlocuteur · {confirmations.other?'Confirmé':'En attente'}</span>
-  </div>{a.status==='accepted'&&<>{!guide&&<p>Réception et paiement à confirmer ensuite.</p>}{allowed('issue')&&<details><summary>Signaler un problème</summary><textarea aria-label="Votre signalement" value={issue} onChange={e=>setIssue(e.target.value)}/><button disabled={busy||issue.trim().length<3} onClick={()=>void act('issue',{version:a.version,text:issue})}>Enregistrer le signalement</button></details>}{room.evidence?.issue&&<p id="wr-issue" tabIndex={-1} role="alert">Problème signalé : {room.evidence.issue}. Clôture suspendue.</p>}{(room.evidence?.receipt_at||room.evidence?.receipt_handover_at)&&<div className="wr-receipt-status"><p>{room.evidence.receipt_at?`✓ Réception confirmée par le demandeur · ${new Date(room.evidence.receipt_at).toLocaleDateString('fr-FR')}`:'○ Réception non encore confirmée par le demandeur'}{room.evidence.receipt_note?` — ${room.evidence.receipt_note}`:''}</p>{room.evidence.receipt_photo_url&&<img src={room.evidence.receipt_photo_url} alt="Preuve de réception" className="wr-receipt-photo"/>}<p>{room.evidence.receipt_handover_at?`✓ Remise confirmée par l’interlocuteur · ${new Date(room.evidence.receipt_handover_at).toLocaleDateString('fr-FR')}`:'○ Remise non encore confirmée par l’interlocuteur'}{room.evidence.receipt_handover_note?` — ${room.evidence.receipt_handover_note}`:''}</p>{room.evidence.receipt_handover_photo_url&&<img src={room.evidence.receipt_handover_photo_url} alt="Preuve de remise" className="wr-receipt-photo"/>}</div>}{!guide&&allowed('receipt')&&<button disabled={busy} onClick={()=>{setReceiptNote('');setReceiptPhoto(null);setPanel('receipt');}}>{room.buyer?'Confirmer la réception':'Confirmer la remise'}</button>}{!guide&&['payment_report','payment_receive','complete'].map(action=>allowed(action)&&<button key={action} disabled={busy} onClick={()=>void act(action,{version:a.version})}>{{payment_report:'J’ai effectué le paiement',payment_receive:'J’ai reçu le paiement',complete:'Confirmer la clôture'}[action]}</button>)}</>}</>:<p>{room.kind==='announcement'?'Préparez votre dossier puis confirmez sa transmission réelle.':'Le prix et les conditions seront confirmés ici par les deux parties.'}</p>}{allowed('rating')&&<section id="wr-rating" tabIndex={-1}><h3>Évaluer cet échange</h3>{[1,2,3,4,5].map(rating=><button key={rating} disabled={busy} aria-label={`${rating} étoiles`} onClick={()=>void act('rating',{rating})}>{rating} ★</button>)}</section>}</section></details></>:!error&&<p className="wr-loading" role="status">Ouverture de l’échange…</p>}
+  </div>{a.status==='accepted'&&<>{!guide&&<p>Réception et paiement à confirmer ensuite.</p>}{allowed('issue')&&<details><summary>Signaler un problème</summary><textarea aria-label="Votre signalement" value={issue} onChange={e=>setIssue(e.target.value)}/><button disabled={busy||issue.trim().length<3} onClick={()=>void act('issue',{version:a.version,text:issue})}>Enregistrer le signalement</button></details>}{room.evidence?.issue&&<p id="wr-issue" tabIndex={-1} role="alert">Problème signalé : {room.evidence.issue}. Clôture suspendue.</p>}{(room.evidence?.receipt_at||room.evidence?.receipt_handover_at)&&<div className="wr-receipt-status"><p>{room.evidence.receipt_at?`✓ Réception confirmée par le demandeur · ${new Date(room.evidence.receipt_at).toLocaleDateString('fr-FR')}`:'○ Réception non encore confirmée par le demandeur'}{room.evidence.receipt_note?` — ${room.evidence.receipt_note}`:''}</p>{room.evidence.receipt_photo_url&&<img src={room.evidence.receipt_photo_url} alt="Preuve de réception" className="wr-receipt-photo"/>}<p>{room.evidence.receipt_handover_at?`✓ Remise confirmée par l’interlocuteur · ${new Date(room.evidence.receipt_handover_at).toLocaleDateString('fr-FR')}`:'○ Remise non encore confirmée par l’interlocuteur'}{room.evidence.receipt_handover_note?` — ${room.evidence.receipt_handover_note}`:''}</p>{room.evidence.receipt_handover_photo_url&&<img src={room.evidence.receipt_handover_photo_url} alt="Preuve de remise" className="wr-receipt-photo"/>}</div>}{!guide&&allowed('receipt')&&<button disabled={busy} onClick={()=>{setReceiptNote('');setReceiptPhoto(null);setPanel('receipt');}}>{room.buyer?'Confirmer la réception':'Confirmer la remise'}</button>}{!guide&&['payment_report','payment_receive','complete'].map(action=>allowed(action)&&<button key={action} disabled={busy} onClick={()=>void act(action,{version:a.version})}>{{payment_report:'J’ai effectué le paiement',payment_receive:'J’ai reçu le paiement',complete:'Confirmer la clôture'}[action]}</button>)}</>}</>:<p>{room.kind==='announcement'?'Préparez votre dossier puis confirmez sa transmission réelle.':'Le prix et les conditions seront confirmés ici par les deux parties.'}</p>}{allowed('rating')&&<section id="wr-rating" tabIndex={-1}><h3>Évaluer cet échange</h3>{[1,2,3,4,5].map(rating=><button key={rating} disabled={busy} aria-label={`${rating} étoiles`} onClick={()=>void act('rating',{rating})}>{rating} ★</button>)}</section>}</section></details>
+ <section className="wr-conversation" aria-label="Conversation">
+ <h2>Conversation</h2>
+  {room.message_cursor&&<button disabled={busy} onClick={()=>void roomCall('get',{deal_room_id:id,before_message:room.message_cursor}).then(d=>setRoom(current=>current?.deal_room_id===d.deal_room_id?{...current,message_cursor:d.message_cursor,messages:mergeMessages(d.messages,current.messages)}:current)).catch(()=>setError('Historique momentanément indisponible.'))}>Messages précédents</button>}<div className="wr-messages" aria-live="polite">{room.messages?.map((m:any)=><article className={m.author_kind==='bot'?'bot':m.mine?'mine':''} key={m.id}><small>{m.author_kind==='bot'?'BOT':m.mine?'Vous':'Interlocuteur'}{m.created_at&&waouhDateTime(m.created_at)&&<> · <time dateTime={m.created_at}>{waouhDateTime(m.created_at)}</time></>}</small><p>{m.text}</p></article>)}</div>
+ {!room.messages?.length&&<p className="wr-muted">Les messages de cet échange apparaîtront ici.</p>}
+ </section></>:!error&&<p className="wr-loading" role="status">Ouverture de l’échange…</p>}
+ </div>
+ {canWrite&&room&&<form className="wr-composer" onSubmit={e=>{e.preventDefault();void act('message',{text:message}).then(d=>{if(d){setMessage('');sessionStorage.removeItem(`waouh.room.draft:${user.id}:${id}`);window.requestAnimationFrame(()=>chatScroll.current?.querySelector('.wr-messages article:last-child')?.scrollIntoView?.({block:'end'}));}});}}><label><span className="sr-only">Votre message</span><textarea id="wr-message" placeholder="Votre réponse…" rows={1} value={message} maxLength={2000} onChange={e=>{setMessage(e.target.value);sessionStorage.setItem(`waouh.room.draft:${user.id}:${id}`,e.target.value);}}/></label><button className="wr-primary" aria-label="Envoyer" disabled={busy||!message.trim()}><Send size={18}/><span className="sr-only">Envoyer</span></button></form>}
+ {activeRoom&&room&&bot&&room.is_owner&&!room.closed&&<p className="wr-bot-footer">Bot mène cet échange. Vous pouvez reprendre la main à tout moment.</p>}
  {review!=null&&room&&a&&<div className="wr-overlay" role="dialog" aria-modal="true" aria-label="Relire les conditions">
   <section className="wr-sheet">
    <button disabled={busy} onClick={()=>setReview(null)}>Fermer</button>

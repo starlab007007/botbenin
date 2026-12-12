@@ -133,8 +133,8 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  late final TextEditingController query,city;final budget=TextEditingController(),message=TextEditingController();
  Map<String,dynamic>? room;List<Map<String,dynamic>> rooms=[];List<NexusDiscoveryItem> offers=[];
  bool delegationShown=false,decisionOpened=false;String? draftRoom;
- bool? conversationOpen;
- final conversationKey=GlobalKey();
+ final messageFocus=FocusNode();
+ final chatScroll=ScrollController();
  int? reviewVersion;
  String? roomId;String kind='purchase',error='',notice='';bool busy=false,searching=false,refreshing=false,botTakeover=false;int generation=0;
  Timer? timer;StreamSubscription<AuthState>? auth;String? owner;String seen='';Timer? pollTimer;
@@ -156,8 +156,8 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  // Suit l'étape en cours : la dernière ligne du raisonnement reste visible pendant la recherche.
  void followReason(){WidgetsBinding.instance.addPostFrameCallback((_){final c=reasonKey.currentContext;if(mounted&&c!=null)Scrollable.ensureVisible(c,duration:const Duration(milliseconds:300),alignment:1.0,alignmentPolicy:ScrollPositionAlignmentPolicy.keepVisibleAtEnd);});}
  void skipReason(){reasonTimer?.cancel();reasonTimer=null;setState((){reasonShown.addAll(reasonQueue);reasonQueue.clear();});}
- @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;conversationOpen=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
- @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
+ @override void initState(){super.initState();client=widget.service?.client??Supabase.instance.client;api=widget.service??LiveDealRoomService(client);nexus=LiveNexusService(client);query=TextEditingController(text:widget.query);city=TextEditingController(text:widget.city??'Cotonou');roomId=widget.roomId;owner=widget.ownerScope??client.auth.currentUser?.id;WidgetsBinding.instance.addObserver(this);unawaited(load());schedulePoll();auth=client.auth.onAuthStateChange.listen((_){if(owner!=(widget.ownerScope??client.auth.currentUser?.id)){owner=widget.ownerScope??client.auth.currentUser?.id;generation++;setState((){room=null;rooms=[];offers=[];reviewVersion=null;seen='';busy=false;message.clear();budget.clear();});unawaited(load());}});}
+ @override void dispose(){timer?.cancel();reasonTimer?.cancel();auth?.cancel();messageFocus.dispose();chatScroll.dispose();WidgetsBinding.instance.removeObserver(this);for(final c in [query,city,budget,message]){c.dispose();}super.dispose();}
  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed&&(roomId!=null||(widget.fabricId==null&&widget.componentId==null)))unawaited(load());}
  Future<void> load() async {
   if(busy||refreshing)return;if(owner==null){if(mounted)setState(()=>error=roomError(StateError('authentication_required')));return;}refreshing=true;final v=generation;
@@ -398,11 +398,8 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   if(action=='invite'){await copyInvite();return;}
   if(action=='propose'){await propose();return;}
   if(action=='message'){
-   setState(()=>conversationOpen=true);
-   WidgetsBinding.instance.addPostFrameCallback((_){
-    final target=conversationKey.currentContext;
-    if(mounted&&target!=null)Scrollable.ensureVisible(target);
-   });
+   messageFocus.requestFocus();
+   scrollLatest();
    return;
   }
   if(action=='receipt'){await receiptPanel();return;}
@@ -467,7 +464,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final changed=version!=reviewVersion;
   final limit=privateLimit(data);
   return KeyedSubtree(key:reviewKey,child:card([
-   Text('Relire les conditions',style:Theme.of(context).textTheme.titleLarge),
+   Text('Relire les conditions',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
    if(changed)Semantics(liveRegion:true,child:const Text('Les conditions ont changé. Relisez la nouvelle version.')),
    Text('Version $version'),
    for(final entry in (agreement['terms'] as Map).entries.where((e)=>!['workflow_version','delivery_fee'].contains(e.key)))
@@ -508,17 +505,59 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
    return;
   }
   generation++;
-  setState((){roomId=null;room=null;reviewVersion=null;conversationOpen=null;seen='';message.clear();});
+  setState((){roomId=null;room=null;reviewVersion=null;seen='';message.clear();});
   unawaited(load());
  }
 
+ void scrollLatest(){
+  WidgetsBinding.instance.addPostFrameCallback((_){
+   if(mounted&&chatScroll.hasClients)unawaited(chatScroll.animateTo(chatScroll.position.maxScrollExtent,duration:const Duration(milliseconds:180),curve:Curves.easeOut));
+  });
+ }
+ Future<void> sendMessage() async {
+  final text=message.text.trim(), account=owner, id=roomId;
+  if(text.isEmpty||busy||id==null)return;
+  final d=await act('message',{'text':text});
+  if(d!=null&&mounted&&owner==account&&roomId==id){
+   message.clear();final prefs=await SharedPreferences.getInstance();await prefs.remove('waouh.room.draft.$account.$id');
+   scrollLatest();
+  }
+ }
+ Widget chatComposer(){
+  return DecoratedBox(decoration:const BoxDecoration(color:Colors.white,border:Border(top:BorderSide(color:Color(0xFFE0EBE9)))),
+   child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,8),child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+    Expanded(child:TextField(key:const ValueKey('waouh-room-composer'),controller:message,focusNode:messageFocus, minLines:1,maxLines:4,maxLength:2000,
+     onChanged:(value){final key='waouh.room.draft.$owner.$roomId';unawaited(SharedPreferences.getInstance().then((prefs)=>prefs.setString(key,value)));},
+     decoration:InputDecoration(labelText:'Votre message',hintText:'Votre réponse…',counterText:'',isDense:true,filled:true,fillColor:const Color(0xFFF6FAF9),
+      border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:const BorderSide(color:Color(0xFFD9E8E5)))))),
+    const SizedBox(width:8),
+    ValueListenableBuilder<TextEditingValue>(valueListenable:message,builder:(_,value,__)=>IconButton.filled(tooltip:'Envoyer',icon:const Icon(Icons.send_rounded),onPressed:busy||value.text.trim().isEmpty?null:sendMessage)),
+   ])));
+ }
+ Widget roomHeader(Map<String,dynamic> data,Map? agreement,Map? guide){
+  final steps=guide?['steps'];
+  final completed=steps is List?steps.whereType<Map>().where((step)=>step['state']=='complete').length:0;
+  final progress=steps is List&&steps.isNotEmpty?completed/steps.length:0.0;
+  return ColoredBox(color:Colors.white,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    if(MediaQuery.viewInsetsOf(context).bottom==0)Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
+     OutlinedButton.icon(onPressed:()=>context.push('/app/chat/waouh'),icon:const Icon(Icons.smart_toy_outlined,size:16),label:const Text('Bot')),
+     const SizedBox(width:8),
+     Expanded(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),decoration:BoxDecoration(color:const Color(0xFF087F79),borderRadius:BorderRadius.circular(14)),child:const Row(children:[Icon(Icons.forum_outlined,size:17,color:Colors.white),SizedBox(width:7),Expanded(child:Text('DEAL ROOM',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w800),overflow:TextOverflow.ellipsis))]))),
+    ])),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:roomHero(data,agreement)),
+    LinearProgressIndicator(value:progress,minHeight:4,backgroundColor:const Color(0xFFE5F5F1),color:const Color(0xFF0FAD89),semanticsLabel:guide?['phase_label']?.toString()??'Avancement de l’échange'),
+  ]));
+ }
  Widget roomHero(Map<String,dynamic> data, Map? agreement) {
   final product=data['product'] as Map?;
   final photos=product?['photos'];
   final photo=photos is List ? photos.whereType<String>().firstOrNull : null;
   final amount=agreement==null ? data['price'] : agreementAmount(data);
+  final messages=data['messages'] as List? ?? [];
+  final last=messages.lastOrNull;
+  final activity=last is Map?liveWaouhDateTime(last['created_at']):liveWaouhDateTime(data['updated_at']);
   return Padding(
-   padding:const EdgeInsets.fromLTRB(0,4,0,16),
+   padding:const EdgeInsets.fromLTRB(0,4,0,8),
    child:Row(children:[
     if(photo!=null)...[
      ClipRRect(borderRadius:BorderRadius.circular(12),
@@ -528,15 +567,16 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     ],
     Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text(data['title']?.toString()??'Échange',maxLines:2,overflow:TextOverflow.ellipsis,
-      style:Theme.of(context).textTheme.titleLarge),
+      style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
      if(data['city']!=null)Text(data['city'].toString(),maxLines:1,overflow:TextOverflow.ellipsis,
       style:const TextStyle(color:Color(0xFF59677E),fontSize:13)),
+     if(activity!=null)Text(activity,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Color(0xFF64748B))),
     ])),
-    if(amount!=null)...[
+    ...[
      const SizedBox(width:8),
      Flexible(child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[
-      Text(money(amount),textAlign:TextAlign.end,style:const TextStyle(fontWeight:FontWeight.w700)),
-      Text(agreement==null?'Prix affiché':'Total',style:const TextStyle(color:Color(0xFF59677E),fontSize:12)),
+      Text(amount==null?'Prix à demander':money(amount),textAlign:TextAlign.end,style:const TextStyle(fontWeight:FontWeight.w800,color:Color(0xFF087F79))),
+      if(amount!=null)Text(agreement==null?'Prix affiché':'Total',style:const TextStyle(color:Color(0xFF59677E),fontSize:12)),
      ])),
     ],
    ]),
@@ -550,17 +590,20 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
   final activeRoom=roomId!=null||widget.fabricId!=null||widget.componentId!=null;
   final action=guide?['action']?.toString();
   final awaitingReview=action=='review'&&r!=null&&!canConfirmAgreement(r);
-  final showConversation=conversationOpen??(!bot||r?['is_owner']!=true);
-  final recent=(r?['messages'] as List? ?? []).lastOrNull;
-  return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF264B92))),child:Scaffold(
+  final canWrite=r!=null&&allowed.contains('message')&&(!bot||r['is_owner']!=true);
+  final roomMessages=r?['messages'] as List? ?? [];
+  return Theme(data:Theme.of(context).copyWith(colorScheme:Theme.of(context).colorScheme.copyWith(primary:const Color(0xFF087F79))),child:Scaffold(
    backgroundColor:const Color(0xFFF6F8FC),
    appBar:AppBar(
-    title:Text(activeRoom?'Mon échange':'WAOUH'),
-    centerTitle:true,
+    title:activeRoom?Row(children:[Image.asset('assets/bot/bot_avatar.png',width:38,height:38),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('WAOUH One',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(bot?'Deal Room · Bot vous accompagne':'Deal Room · Échange direct',style:const TextStyle(fontSize:12,color:Color(0xFF59677E)),maxLines:1,overflow:TextOverflow.ellipsis)]))]):const Text('WAOUH'),
+    backgroundColor:Colors.white,
+    centerTitle:false,
     leading:activeRoom?IconButton(tooltip:'Retour',icon:const Icon(Icons.arrow_back),onPressed:leaveRoom):null,
     actions:[IconButton(tooltip:'Actualiser',onPressed:busy?null:load,icon:const Icon(Icons.refresh))],
    ),
-   body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
+   body:SafeArea(child:Column(children:[
+   if(activeRoom&&r!=null)roomHeader(r,a,guide),
+   Expanded(child:ListView(controller:chatScroll,padding:const EdgeInsets.fromLTRB(12,10,12,16),children:[
    if(notice.isNotEmpty)Card(color:const Color(0xFFECFAF6),child:Padding(padding:const EdgeInsets.all(12),child:Text(notice,style:const TextStyle(color:Color(0xFF087E70))))),if(error.isNotEmpty)Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error))),if(busy||searching)const LinearProgressIndicator(),
    if(!activeRoom)...[
     Row(children:[Image.asset('assets/bot/bot_avatar.png',width:64),const SizedBox(width:12),const Expanded(child:Text('Que cherchez-vous ?',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)))]),
@@ -571,7 +614,6 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     for(final item in offers)card([LiveProductGallery(photos:item.photoUrls,title:item.title,detail:true),Text(item.title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text(money(item.priceMin??item.priceMax),style:const TextStyle(fontSize:25,color:WaouhColors.deep)),Text('${item.city??''} · Disponibilité à confirmer'),if(liveOfferReachable(item))...[button('Intéressé',()=>open(item),primary:true),button('Confier à l’avatar',()=>delegateFromSearch(item))]else if((item.sourceUrl??'').isNotEmpty)button('Voir l’annonce d’origine',()=>unawaited(launchUrl(Uri.parse(item.sourceUrl!),mode:LaunchMode.externalApplication)),primary:true)else const Padding(padding:EdgeInsets.only(top:8),child:Text('Contact non disponible',style:TextStyle(color:Color(0xFF64748B)))),LiveDirectContactBar(item:item,nexus:nexus)]),
     for(final row in rooms)ListTile(title:Text('${row['title']}'),trailing:const Icon(Icons.chevron_right),onTap:(){setState(()=>roomId='${row['deal_room_id']}');unawaited(load());}),
    ]else if(r!=null)...[
-    roomHero(r,a),
     if(reviewVersion!=null&&a!=null)
      agreementReview(r,a)
     else
@@ -590,34 +632,6 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
     if(a?['status']=='accepted'&&(a?['terms'] as Map?)?['delivery_mode']=='delivery')deliveryBox(),
     if(r['is_owner']==true&&bot&&r['closed']!=true&&action!='takeover')
      TextButton(onPressed:busy?null:()=>act('takeover',{'mandate_revision':r['mandate_revision']}),child:const Text('Reprendre la main')),
-    card([
-     ListTile(
-      key:conversationKey, dense:true, contentPadding:EdgeInsets.zero,
-      title:const Text('Conversation'),
-      subtitle:!showConversation&&guide?['status']!='completed'&&recent is Map?Text([liveWaouhDateTime(recent['created_at']),recent['text']?.toString()].whereType<String>().join(' · '),maxLines:1,overflow:TextOverflow.ellipsis):null,
-      trailing:Icon(showConversation?Icons.expand_less:Icons.expand_more),
-      onTap:()=>setState(()=>conversationOpen=!showConversation),
-     ),
-     if(showConversation)...[
-    if(r['message_cursor']!=null)button('Messages précédents',()async{final v=generation;try{final older=await api.call('get',{'deal_room_id':roomId,'before_message':r['message_cursor']});if(mounted&&v==generation)setState(()=>room={...room!,'message_cursor':older['message_cursor'],'messages':mergeRoomMessages(older['messages'] as List,room!['messages'] as List)});}catch(_){if(mounted)setState(()=>error='Historique momentanément indisponible.');}}),
-    for(final m in (r['messages'] as List? ?? []))Align(alignment:m['mine']==true?Alignment.centerRight:Alignment.centerLeft,child:Card(color:m['mine']==true?WaouhColors.sky:Colors.white,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([m['author_kind']=='bot'?'Bot':m['mine']==true?'Vous':'Interlocuteur',liveWaouhDateTime(m['created_at'])].whereType<String>().join(' · '),style:const TextStyle(fontSize:11)),Text('${m['text']}')])))),
-    if(allowed.contains('message')&&(!bot||r['is_owner']!=true))
-     Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
-      Expanded(child:field('Votre message',message)),
-      const SizedBox(width:8),
-      IconButton.filled(
-       tooltip:'Envoyer',icon:const Icon(Icons.arrow_upward),
-       onPressed:busy?null:()async{
-        if(message.text.trim().isEmpty)return;
-        final d=await act('message',{'text':message.text.trim()});
-        if(d!=null&&mounted){
-         message.clear();final prefs=await SharedPreferences.getInstance();await prefs.remove('waouh.room.draft.$owner.$roomId');
-        }
-       },
-      ),
-     ]),
-     ],
-    ]),
     if(allowed.contains('application_outcome')&&action!='application_outcome')
      button('Répondre au dossier',outcomePanel,primary:true),
     if(r['evidence'] is Map&&r['evidence']['issue']!=null)
@@ -662,8 +676,30 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
      ]
     ]),
     ])),
+    const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Center(child:Text('Conversation',style:TextStyle(fontSize:12,color:Color(0xFF64748B),fontWeight:FontWeight.w600)))),
+    if(r['message_cursor']!=null)button('Messages précédents',()async{final v=generation;try{final older=await api.call('get',{'deal_room_id':roomId,'before_message':r['message_cursor']});if(mounted&&v==generation)setState(()=>room={...room!,'message_cursor':older['message_cursor'],'messages':mergeRoomMessages(older['messages'] as List,room!['messages'] as List)});}catch(_){if(mounted)setState(()=>error='Historique momentanément indisponible.');}}),
+    if(roomMessages.isEmpty)const Center(child:Padding(padding:EdgeInsets.all(16),child:Text('Les messages de cet échange apparaîtront ici.'))),
+    for(var i=0;i<roomMessages.length;i++) Builder(builder:(context){
+     final m=roomMessages[i] as Map;
+     final mine=m['mine']==true&&m['author_kind']!='bot';
+     final isBot=m['author_kind']=='bot';
+     return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,
+      child:Container(margin:const EdgeInsets.symmetric(vertical:5),constraints:BoxConstraints(maxWidth:MediaQuery.sizeOf(context).width*.84),
+       padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:mine?const Color(0xFFE0F5EE):Colors.white,border:Border.all(color:const Color(0xFFDFEAE8)),borderRadius:BorderRadius.circular(16)),
+       child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+        Row(mainAxisSize:MainAxisSize.min,children:[
+         if(isBot)...[Image.asset('assets/bot/bot_avatar.png',width:22,height:22),const SizedBox(width:5)],
+         Text(isBot?'BOT':mine?'Vous':'Interlocuteur',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:isBot?const Color(0xFF087F79):const Color(0xFF52627A))),
+        ]),
+        const SizedBox(height:5),Text('${m['text']}'),
+        if(liveWaouhDateTime(m['created_at']) case final stamp?) Padding(padding:const EdgeInsets.only(top:5),child:Text(stamp,style:const TextStyle(fontSize:10,color:Color(0xFF64748B)))),
+       ])));
+    }),
    ] else if(error.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Column(children:[LinearProgressIndicator(),SizedBox(height:12),Text('Ouverture de votre échange…')]))
    else card([const Text('Votre échange n’a pas pu être chargé. Aucune nouvelle demande ne sera envoyée automatiquement.'),button('Retrouver mon échange',load,primary:true),button('Revenir aux résultats',leaveRoom)]),
+  ])),
+  if(canWrite)chatComposer(),
+  if(activeRoom&&r!=null&&bot&&r['is_owner']==true&&r['closed']!=true) const ColoredBox(color:Colors.white,child:Padding(padding:EdgeInsets.all(12),child:Text('Bot mène cet échange. Vous pouvez reprendre la main à tout moment.',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:Color(0xFF52627A))))),
   ]))));
  }
 }
