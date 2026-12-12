@@ -9,7 +9,7 @@ import 'package:waouh_app_native/live/live_thread_flow.dart';
 import 'package:waouh_app_native/live/live_widgets.dart';
 
 void main() {
-  testWidgets('Intéressé sélectionne l'espace chat existant', (tester) async {
+  testWidgets('Intéressé sélectionne le chat existant', (tester) async {
     final match = LiveMatch(
       key: 'pending_interest_route-test',
       articleId: 'article-route',

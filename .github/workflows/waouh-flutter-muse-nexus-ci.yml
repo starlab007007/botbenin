@@ -147,7 +147,7 @@ jobs:
           flutter test test/live_chat_history_service_test.dart
           flutter test test/live_session_account_boundary_test.dart
           flutter test test/live_chat_focus_premium_test.dart
-          flutter test test/live_access_policy_test.dart
+          flutter test test/live_access_policy_test.dart test/live_match_navigation_test.dart test/live_web_parity_match_route_test.dart test/live_notification_recovery_test.dart
           flutter test test/live_user_message_test.dart
           flutter test test/live_onboarding_test.dart
           flutter test test/live_need_domain_test.dart test/live_chat_goal_facts_test.dart
