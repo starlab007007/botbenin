@@ -19,6 +19,7 @@ class LiveChatWorkspace extends StatefulWidget {
 class _LiveChatWorkspaceState extends State<LiveChatWorkspace> {
   final Map<String,Widget> deals={};
   final Map<String,String> titles={};
+  final Map<String,String> roomAliases={};
   String active='inbox';
   String? owner;
   @override void initState(){super.initState();_update();}
@@ -36,17 +37,28 @@ class _LiveChatWorkspaceState extends State<LiveChatWorkspace> {
       deals[tab]??=LiveMatchChatV2(key:ValueKey(tab),matchKey:key,initial:match,embedded:true,onClose:()=>_close(tab));
       active=tab;
     }else if(p.keys.any(const {'room_id','fabric_id','component_id'}.contains)){
-      final tab='room:${p['room_id']??p['fabric_id']??p['component_id']}';
-      deals[tab]??=LiveDealRoomScreen(key:ValueKey(tab),roomId:p['room_id'],fabricId:p['fabric_id'],componentId:p['component_id'],saleArticleId:p['sale_article_id'],decisionVersion:p['decision_version'],delegate:p['delegate']=='1',embedded:true,onClose:()=>_close(tab));
+      final ref=p['room_id']??p['fabric_id']??p['component_id'];
+      final tab=roomAliases[ref]??'room:$ref';
+      deals[tab]??=LiveDealRoomScreen(key:ValueKey(tab),roomId:p['room_id'],fabricId:p['fabric_id'],componentId:p['component_id'],saleArticleId:p['sale_article_id'],decisionVersion:p['decision_version'],delegate:p['delegate']=='1',embedded:true,onClose:()=>_close(tab),onResolved:(id,title)=>_resolved(tab,id,title));
       active=tab;
     }else{active=p['bot']=='1'?'bot':'inbox';}
   }
-  void _close(String tab){setState((){deals.remove(tab);titles.remove(tab);active='bot';});context.go('/app/chat?bot=1');}
+  void _resolved(String tab,String id,String title){
+    if(!mounted||!deals.containsKey(tab))return;
+    if(roomAliases[id]==tab&&titles[tab]==title)return;
+    setState((){
+      final existing=roomAliases[id];
+      if(existing!=null&&existing!=tab&&deals.containsKey(existing)){
+        deals.remove(tab);titles.remove(tab);if(active==tab)active=existing;
+      }else{roomAliases[id]=tab;titles[tab]=title;}
+    });
+  }
+  void _close(String tab){setState((){deals.remove(tab);titles.remove(tab);roomAliases.removeWhere((_,value)=>value==tab);active='bot';});context.go('/app/chat?bot=1');}
   void _select(String tab){setState(()=>active=tab);}
   @override Widget build(BuildContext context){
     final auth=context.watch<legacy.AuthController>();
     final id=auth.user?.id;
-    if(owner!=id){if(owner!=null){deals.clear();titles.clear();active='inbox';}owner=id;}
+    if(owner!=id){if(owner!=null){deals.clear();titles.clear();roomAliases.clear();active='inbox';}owner=id;}
     if(!auth.signedIn)return const LiveInboxProductionScreen();
     final selected=active;
     Widget tab(String key,String title,IconData icon,{bool closable=false})=>Padding(

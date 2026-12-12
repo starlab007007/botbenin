@@ -34,5 +34,6 @@ it('keeps an opening error visible and permits a retry without manufacturing a r
 it('routes an explicit opportunity to the Deal Room without buyer interest', async () => {
   await act(async () => root.render(<MemoryRouter initialEntries={['/app/chat?fabric_id=article%3Ao&kind=opportunity']}><WaouhChatRoomWindow><Chat /></WaouhChatRoomWindow></MemoryRouter>));
   expect(mocks.open).not.toHaveBeenCalled();
-  expect(host.querySelector('[role=dialog]')).not.toBeNull();
+  expect(host.querySelector('[role=dialog]')).toBeNull();
+  expect(host.querySelector('[role=region][aria-label="Deal Room"]')).not.toBeNull();
 });

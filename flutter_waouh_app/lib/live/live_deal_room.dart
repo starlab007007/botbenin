@@ -124,8 +124,9 @@ class LiveDealRoomService {
 }
 
 class LiveDealRoomScreen extends StatefulWidget {
- const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion,this.embedded=false,this.onClose});
+ const LiveDealRoomScreen({super.key,this.roomId,this.query,this.city,this.componentId,this.fabricId,this.delegate=false,this.service,this.ownerScope,this.saleArticleId,this.decisionVersion,this.embedded=false,this.onClose,this.onResolved});
  final bool embedded;final VoidCallback? onClose;
+ final void Function(String id,String title)? onResolved;
  final String? roomId,query,city,componentId,fabricId,saleArticleId,decisionVersion;final bool delegate;final LiveDealRoomService? service;final String? ownerScope;
  @override State<LiveDealRoomScreen> createState()=>_LiveDealRoomScreenState();
 }
@@ -180,7 +181,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
           reviewVersion=int.tryParse(widget.decisionVersion!);
         }
       }
-    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
+    }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(nextId!=null)widget.onResolved?.call(nextId,'${data['title']??'Échange'}');if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
   }catch(e){if(mounted&&generation==v)setState(()=>error=roomError(e));}finally{refreshing=false;}
  }
  Future<Map<String,dynamic>?> act(String action,[Map<String,dynamic> p=const {}]) async {
