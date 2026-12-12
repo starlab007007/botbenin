@@ -28,8 +28,9 @@ import 'live_thread_flow.dart';
 import 'live_widgets.dart';
 
 class LiveMainChatScreen extends StatefulWidget {
-  const LiveMainChatScreen({super.key, this.embedded = false});
+  const LiveMainChatScreen({super.key, this.embedded = false, this.onSearch});
   final bool embedded;
+  final void Function(Widget search,String goal)? onSearch;
   @override
   State<LiveMainChatScreen> createState() => _LiveMainChatScreenState();
 }
@@ -374,8 +375,9 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     if (!interested && files.isEmpty && mounted && ((guided != null && guided.force) || liveIsChatSearchGoal(text, meta))) {
       final goal = guided != null && guided.goal.isNotEmpty ? guided.goal : text;
       final startedAt = local.createdAt;
-      unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
-        builder: (_) => LiveChatSearchScreen(
+      final search=LiveChatSearchScreen(
+          key:ValueKey(startedAt.microsecondsSinceEpoch),
+          embedded: widget.embedded,
           goal: goal,
           startedAt: startedAt,
           city: guided != null && guided.city.isNotEmpty ? guided.city : null,
@@ -386,8 +388,10 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
             if (!mounted) return;
             unawaited(_send(payload));
           },
-        ),
-      )));
+        );
+      if(widget.onSearch!=null){widget.onSearch!(search,goal);}else{
+        unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>search)));
+      }
     }
   }
 

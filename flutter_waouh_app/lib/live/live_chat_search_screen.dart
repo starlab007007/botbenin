@@ -101,7 +101,9 @@ class LiveChatSearchScreen extends StatefulWidget {
     this.city,
     this.kind,
     this.budget,
+    this.embedded=false,
   });
+  final bool embedded;
 
   final String goal;
   final DateTime startedAt;
@@ -634,6 +636,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
       backgroundColor: const Color(0xFFF6F9FF),
       bottomNavigationBar: primaryRows.isEmpty ? botBar : null,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
         backgroundColor: Colors.white,
         foregroundColor: WaouhPalette.ink,
         elevation: 0,
