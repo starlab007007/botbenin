@@ -313,7 +313,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
         await openLiveInterestedDiscussion(context,item);
         return;
       }
-      await context.push(Uri(path: '/app/chat', queryParameters: {
+      context.go(Uri(path: '/app/chat', queryParameters: {
         'fabric_id': fabric, 'unified': '1',
         if (sale != null) 'sale_article_id': sale,
       }).toString());
@@ -524,12 +524,12 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
         SnackBar(content: Text(isOpportunity ? 'Bot transmet votre candidature et vous prévient de la réponse.' : 'Bot s’en occupe. Vous confirmerez l’accord final.')),
       );
       // Comme sur le Web : la Deal Room s'ouvre directement.
-      context.push('/app/chat?room_id=$id');
+      context.go('/app/chat?room_id=$id');
     } catch (e) {
       if (mounted) {
         if (openedRoomId != null) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Échange ouvert. Le mandat n’a pas été confirmé : reprenez-le dans cet échange.')));
-          context.push('/app/chat?room_id=$openedRoomId');
+          context.go('/app/chat?room_id=$openedRoomId');
           return;
         }
         final code = e is StateError ? e.message : '';
@@ -583,7 +583,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
             busy: _delegating,
             done: _delegatedRoom != null,
             onDelegate: () => _delegateAll(brief),
-            onFollow: () => context.push('/app/chat?room_id=${_delegatedRoom ?? ''}'),
+            onFollow: () => context.go('/app/chat?room_id=${_delegatedRoom ?? ''}'),
           )
         : null;
     String journey(Map<String,dynamic> row) => _sell ? 'sale' : widget.kind == 'opportunite' || row['result_kind'] == 'announcement' || row['intent'] == 'ANNOUNCE' ? 'opportunity' : widget.kind == 'prestation' ? 'project' : widget.kind == 'service' || row['result_kind'] == 'service' ? 'service' : 'purchase';
@@ -680,7 +680,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
                 delegating: _delegating,
                 delegated: _delegatedRoom != null,
                 onDelegate: () => _delegateBuyers(seller.buyers),
-                onFollow: () => context.push('/app/chat?room_id=${_delegatedRoom ?? ''}'),
+                onFollow: () => context.go('/app/chat?room_id=${_delegatedRoom ?? ''}'),
               ),
               const SizedBox(height: 16),
             ],

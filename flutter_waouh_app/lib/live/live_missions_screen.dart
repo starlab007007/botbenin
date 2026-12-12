@@ -474,7 +474,7 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
                           final id = choice['fabric_id'];
                           if (id is! String || id.isEmpty) return;
                           Navigator.pop(ctx);
-                          context.push(Uri(path: '/app/chat/room', queryParameters: {'fabric_id': id, 'unified': '1'}).toString());
+                          context.go(Uri(path: '/app/chat', queryParameters: {'fabric_id': id, 'unified': '1'}).toString());
                         },
                       ),
                   ],
@@ -809,7 +809,7 @@ class _LiveMissionsScreenState extends State<LiveMissionsScreen>
                 },
                 status: 'À valider',
                 decision: room['next_status'] == 'awaiting_you',
-                onTap: () => context.push(Uri(path: '/app/chat/room', queryParameters: {
+                onTap: () => context.go(Uri(path: '/app/chat', queryParameters: {
                   'room_id': '${room['deal_room_id']}',
                   if (room['next_status'] == 'awaiting_you' && room['decision_version'] != null)
                     'decision_version': '${room['decision_version']}',

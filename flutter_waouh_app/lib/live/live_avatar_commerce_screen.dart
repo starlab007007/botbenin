@@ -554,7 +554,7 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
       avatar.showState(LiveAvatarPresenceState.found);
       await _loadJourneys();
       if (!mounted) return;
-      context.push('/app/chat/match/' + Uri.encodeComponent(match.key),
+      context.go(Uri(path:'/app/chat',queryParameters:{'match_key':match.key}).toString(),
           extra: match);
     } catch (e) {
       if (!mounted) return;
@@ -686,7 +686,7 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
           avatar.showState(LiveAvatarPresenceState.found);
           await _loadJourneys();
           if (!mounted) return true;
-          context.push('/app/chat/match/' + Uri.encodeComponent(match.key), extra: match);
+          context.go(Uri(path:'/app/chat',queryParameters:{'match_key':match.key}).toString(), extra: match);
           return true;
       }
     } catch (_) {
@@ -877,8 +877,8 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
       }
       if (!mounted) return;
       if (match != null) {
-        context.push(
-          '/app/chat/match/' + Uri.encodeComponent(match.key),
+        context.go(
+          Uri(path:'/app/chat',queryParameters:{'match_key':match.key}).toString(),
           extra: match,
         );
         return;
@@ -1151,7 +1151,7 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Bot s’en occupe. Vous confirmerez l’accord final.')),
       );
-      context.push('/app/chat/room?room_id=$id');
+      context.go('/app/chat?room_id=$id');
     } catch (e) {
       if (mounted) {
         final code = e is StateError ? e.message : '';

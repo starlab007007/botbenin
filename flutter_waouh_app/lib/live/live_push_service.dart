@@ -59,7 +59,7 @@ class LivePushService {
     if (raw.isEmpty) {
       final room = '${data['room_id'] ?? ''}'.trim();
       if (RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(room)) {
-        return Uri(path: '/app/chat/room', queryParameters: {'room_id': room}).toString();
+        return Uri(path: '/app/chat', queryParameters: {'room_id': room}).toString();
       }
       return null;
     }

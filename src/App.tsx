@@ -417,6 +417,7 @@ const AppContent = () => {
                     <Route index element={<Navigate to="/app/chat" replace />} />
                     <Route path="chat" element={<MobileConversations />} />
                     <Route path="chat/waouh" element={<WaouhRoomRedirect />} />
+                    <Route path="chat/room" element={<WaouhRoomRedirect />} />
                     <Route path="avatar" element={<WaouhAvatarHomePage settingsOnly />} />
                     <Route path="avatar/:mode" element={<RequireMobileAuth><WaouhAvatarModeToChat /></RequireMobileAuth>} />
                     <Route path="muse" element={<Navigate to="/app/avatar" replace />} />

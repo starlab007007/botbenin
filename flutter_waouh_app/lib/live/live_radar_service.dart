@@ -25,7 +25,7 @@ Future<bool> openLiveRadarRoom(
   } else {
     return false;
   }
-  final target = Uri(path: '/app/chat/room', queryParameters: {
+  final target = Uri(path: '/app/chat', queryParameters: {
     'fabric_id': fabric,
     if (propose) 'propose': '1',
   }).toString();

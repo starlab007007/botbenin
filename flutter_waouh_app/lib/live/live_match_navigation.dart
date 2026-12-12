@@ -122,15 +122,8 @@ bool liveShouldReplaceLegacyMatchRoute({
   return current.startsWith('pending_interest_');
 }
 
-/// Ouvre toujours le Chat Meet dans une nouvelle page de navigation.
-/// L'utilisation de `push` est volontaire : `go` remplace la route courante
-/// et peut rester masqué lorsqu'une fiche Statut ou une route impérative est
-/// encore au-dessus du routeur.
-Future<T?> livePushMatchChat<T>(
-  BuildContext context,
-  LiveMatch match,
-) =>
-    GoRouter.of(context).push<T>(
-      liveMatchChatLocation(match),
-      extra: match,
-    );
+/// Select the existing chat workspace, never push a second Deal Room screen.
+Future<T?> livePushMatchChat<T>(BuildContext context, LiveMatch match) async {
+  GoRouter.of(context).go(liveMatchChatLocation(match),extra:match);
+  return null;
+}

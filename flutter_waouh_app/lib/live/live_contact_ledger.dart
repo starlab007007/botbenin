@@ -127,7 +127,7 @@ class _LiveContactLedgerState extends State<LiveContactLedger> {
       }
       if (!mounted) return;
       if (match != null) {
-        context.push('/app/chat/match/${Uri.encodeComponent(match.key)}', extra: match);
+        context.go(Uri(path:'/app/chat',queryParameters:{'match_key':match.key}).toString(), extra: match);
       } else {
         context.go('/app/chat');
       }
