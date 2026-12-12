@@ -10,6 +10,13 @@ const offer = (fabric_id: string) => ({ fabric_id, source_key: 'source', subject
 beforeEach(() => { vi.resetAllMocks(); mocks.user = 'u'; });
 
 describe('Interest enters the existing chat negotiation', () => {
+  it.each(['article','catalog','external','radar','legacy_external'])('uses the same canonical room as Android for a new %s result', async family => {
+    const fabric = `${family}:0bff193e-1028-474e-a44f-34ad062af638`;
+    const navigate=vi.fn();
+    await openInterestedDiscussion(offer(fabric),navigate);
+    expect(navigate).toHaveBeenCalledWith(`/app/chat?${new URLSearchParams({fabric_id:fabric,unified:'1'})}`);
+    expect(mocks.invoke).not.toHaveBeenCalled();expect(mocks.external).not.toHaveBeenCalled();expect(mocks.commerce).not.toHaveBeenCalled();
+  });
   it('rejects unauthenticated interest before any network action', async () => {
     mocks.user = '';
     await expect(openInterestedDiscussion(offer('article:a'), vi.fn())).rejects.toThrow('Connectez-vous');

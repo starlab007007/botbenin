@@ -126,7 +126,9 @@ it('shows the next step and dated conversation immediately in a manual exchange'
  await mount();
  expect(host.querySelector('.wr-journey')?.textContent).toContain('Conditions reçues');
  expect(host.querySelector('.wr-journey')?.textContent).toContain('Organiser la suite');
- expect(host.querySelector('.wr-conversation')?.hasAttribute('open')).toBe(true);
+ expect(host.querySelector('.wr-conversation')?.getAttribute('aria-label')).toBe('Conversation');
+ expect(host.querySelector('.wr-immersive > .wr-composer')).not.toBeNull();
+ expect(host.textContent).toContain('WAOUH One');
  expect(host.querySelector('.wr-conversation time')?.textContent).toBe('11/12/2026 08:48');
  expect(host.querySelectorAll('.wr-guide-action')).toHaveLength(1);
 });

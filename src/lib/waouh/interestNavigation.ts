@@ -47,11 +47,18 @@ async function resolveInterest(item: Offer): Promise<Record<string, unknown>> {
   return openMatchDetail(response, { ...presentation, photo: presentation.photos[0] ?? null });
 }
 
-/** Every interest opens the existing product chat; never create a second room workflow. */
+/** New fabric references use the same canonical room as Android. Historical non-fabric links retain their compatibility resolver. */
 export async function openInterestedDiscussion(item: Offer, navigate: (path: string) => void, isCurrent: () => boolean = () => true): Promise<void> {
   const owner = (await supabase.auth.getSession()).data.session?.user.id;
   if (!owner || !owner.trim()) throw new LegacyInterestError('Connectez-vous pour ouvrir cet échange.');
   if (!item.fabric_id?.trim() || !item.fabric_id.split(':')[1]?.trim()) throw unavailable();
+  if (/^(article|catalog|external|radar|legacy_external):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.fabric_id)) {
+    if ((await supabase.auth.getSession()).data.session?.user.id !== owner) throw unavailable();
+    if (isCurrent()) {
+      navigate(`/app/chat?${new URLSearchParams({fabric_id:item.fabric_id,unified:'1'})}`);
+    }
+    return;
+  }
   const key = `${owner}:${getWaouhSessionId()}:${item.fabric_id}`;
   let request = pending.get(key);
   if (!request) {
