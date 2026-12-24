@@ -129,7 +129,7 @@ class _LiveBotNextStepState extends State<LiveBotNextStep> {
           allowWhatsapp: _whatsapp,
           allowPublicBusiness: true,
           allowBlindMessage: true,
-          durationHours: 72,
+          durationHours: 168,
           completionGoal: 'agreement',
         );
         final mandate = data['mandate'];

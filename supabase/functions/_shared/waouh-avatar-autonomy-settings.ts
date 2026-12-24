@@ -9,7 +9,7 @@ export interface AvatarAutonomySettings {
   notify_reply:boolean; notify_offer:boolean; digest_only:boolean;
   no_match:'ask'|'stop'; agreement:'confirm';
 }
-export const DEFAULT_AVATAR_AUTONOMY:AvatarAutonomySettings={paused:false,mode:'autonomous',goal:'',city:'',budget_max:null,price_floor:null,radius_km:25,active_start:'08:00',active_end:'20:00',start:'now',duration_hours:24,scan_interval_minutes:30,followup_hours:24,max_followups:1,max_contacts:5,allow_contact:false,allow_negotiate:false,allow_whatsapp:false,notify_reply:true,notify_offer:true,digest_only:false,no_match:'ask',agreement:'confirm'};
+export const DEFAULT_AVATAR_AUTONOMY:AvatarAutonomySettings={paused:false,mode:'autonomous',goal:'',city:'',budget_max:null,price_floor:null,radius_km:25,active_start:'08:00',active_end:'20:00',start:'now',duration_hours:168,scan_interval_minutes:30,followup_hours:24,max_followups:1,max_contacts:5,allow_contact:false,allow_negotiate:false,allow_whatsapp:false,notify_reply:true,notify_offer:true,digest_only:false,no_match:'ask',agreement:'confirm'};
 const member=<T>(value:unknown,values:readonly T[],fallback:T):T=>values.includes(value as T)?value as T:fallback;
 const text=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
 const amount=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1e9?v:null;

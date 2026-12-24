@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
-import { guidedBudget, guidedChatPath, queueGuidedAsk, type GuidedAskInput, type GuidedKind } from "@/lib/waouh/guidedAsk";
+import { guidedBudget, guidedEntryPath, queueGuidedAsk, type GuidedAskInput, type GuidedKind } from "@/lib/waouh/guidedAsk";
 
 import { followAutomaticSearch, type AutomaticSearch } from "@/lib/waouh/automaticMission";
 import { saleSearchPath } from "@/lib/waouh/smartSale";
@@ -134,6 +134,8 @@ export function WaouhQuickAsk({
   const delegate = () => {
     if (!kind || q.trim().length < 3) return;
     if (!user) {
+      // La demande attend le retour de connexion : rien n'est à ressaisir.
+      queueGuidedAsk({ kind, q: q.trim(), city: city.trim(), budget });
       onSubmit(buildWaouhAuthRedirect("/app/chat", "/app/auth"));
       return;
     }
@@ -152,9 +154,9 @@ export function WaouhQuickAsk({
   const go = () => {
     if (!c || !kind || !q.trim() || lock.current) return;
     if (onAsk && user && kind !== "vendre") { onAsk({ kind, q: q.trim(), city: city.trim(), budget }); return; }
-    // Même chemin pour tous : la demande est déposée pour le Chat, qui s'ouvre (connexion d'abord pour un visiteur).
+    // Même chemin pour tous : la demande est déposée pour le Chat, qui affiche les résultats, même sans compte.
     queueGuidedAsk({ kind, q: q.trim(), city: city.trim(), budget });
-    onSubmit(user ? guidedChatPath() : buildWaouhAuthRedirect(guidedChatPath(), "/app/auth"));
+    onSubmit(guidedEntryPath(kind, !!user));
   };
 
   return (
@@ -221,7 +223,7 @@ export function WaouhQuickAsk({
             )}
 
             <section className="space-y-2 rounded-3xl bg-slate-50 p-3">
-              <p className="px-1 text-sm text-slate-700">{kind && NEXT_STEP[kind]}</p>
+              <p className="px-1 text-sm text-slate-700">{kind && NEXT_STEP[kind]} Mission de 7 jours, sauf autre durée dans vos règles.</p>
               <Button onClick={delegate} disabled={q.trim().length < 3 || busy} className="h-12 w-full rounded-2xl bg-blue-600 font-semibold text-white">
                 <Sparkles className="mr-2 h-4 w-4" />{busy ? "Activation du mandat…" : user ? "Confier à Bot" : "Se connecter pour confier à Bot"}
               </Button>

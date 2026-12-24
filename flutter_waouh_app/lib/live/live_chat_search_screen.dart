@@ -367,7 +367,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     final initialLimit = _sell ? null : _goalFacts.budget;
     num? limit = initialLimit;
     var application = '';
-    var hours = opportunity ? 72 : 168;
+    var hours = 168;
     return showModalBottomSheet<({num? limit, String? application, int hours})>(
       context: context,
       isScrollControlled: true,

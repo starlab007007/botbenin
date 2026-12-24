@@ -130,7 +130,14 @@ class LiveAgenticController extends ChangeNotifier {
         '${hex.substring(20)}';
   }
 
+  /// Un bouton (« Proposer un prix ») ou une annonce (« Je vends… ») n'est pas une recherche.
+  static final RegExp _notASearch = RegExp(
+    r"^\s*(?:je\s+vends?|vends?|à\s+vendre|vendre|je\s+propose|proposer|je\s+refuse|j[’']accepte|je\s+confirme|je\s+le\s+veux|compare[rz]?|continue|r[ée]sume|explique|contacte|trouve[rz]?\s+(?:moi\s+)?des\s+(?:acheteurs?|clients?))(?=[\s:,.!]|$)",
+    caseSensitive: false,
+  );
+
   bool isShoppingIntent(String text, Map<String, dynamic> meta) {
+    if (_notASearch.hasMatch(text)) return false;
     final intent = '${meta['intent'] ?? meta['action'] ?? ''}'.toLowerCase();
     return <String>{'buy', 'search', 'shopping', 'compare', 'watch'}
             .any(intent.contains) ||

@@ -30,6 +30,7 @@ import {
 } from "../utils/chatLabel";
 import WaouhDemoMockup from "../components/WaouhDemoMockup";
 import { WaouhQuickAsk, type QuickAskKind } from "@/components/waouh/WaouhQuickAsk";
+import { WaouhGuestSearch } from "@/components/waouh/WaouhGuestSearch";
 import { openGuidedChat, queueGuidedAsk, type GuidedAskInput } from "@/lib/waouh/guidedAsk";
 import { BotLiveAvatar } from "@/components/waouh/bot/BotLiveAvatar";
 import { BotGreeting, botActivityLine } from "@/components/waouh/bot/BotGreeting";
@@ -94,7 +95,7 @@ export default function ChatListScreen() {
     if (next) setDrawerOpen(false);
   };
 
-  const { user } = useMobileAuth();
+  const { user, loading: authLoading } = useMobileAuth();
   const { profile } = useMobileProfile();
   const { sessionId, ready } = useWaouhIdentity();
 
@@ -149,7 +150,7 @@ export default function ChatListScreen() {
   };
   const askQuick = (kind: QuickAskKind) => {
     if (isGuest) {
-      // Visiteur : connexion, puis retour dans le Chat (même parcours que pour un compte connecté).
+      // Visiteur : résultats sans compte ; seule la vente demande de se connecter d’abord.
       if (kind === "vendre") openGuidedChat(navigate, { kind }, false);
       else setQuickAsk(kind);
       return;
@@ -616,6 +617,7 @@ export default function ChatListScreen() {
   return (
     <div className="min-h-[100dvh] waouh-chat-list-bg">
       {listContent}
+      {ready && !authLoading && !user && <WaouhGuestSearch />}
       <WaouhQuickAsk kind={quickAsk} onClose={() => setQuickAsk(null)} onSubmit={(path) => { setQuickAsk(null); navigate(path); }} onAsk={(ask) => { setQuickAsk(null); sendGuided(ask); }} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { DEFAULT_MISSION_HOURS, isSearchNeed } from "../_shared/waouh-bot-watch.ts";
 import { matchVerdict, needDomain, signalDomain } from "../_shared/waouh-need-domain.ts";
 import { permitsExternalWhatsApp } from "../_shared/waouh-external-contact-permission.ts";
 import {discoveryContactPolicy, loadDiscoveryRecords,discoveryBusinessFacts,publicSearchProfiles} from '../_shared/waouh-discovery-records.ts';
@@ -1586,6 +1587,11 @@ Deno.serve(async (req: Request) => {
         const locale = optionalString(payload.locale, "locale", 20) ?? "fr-BJ";
         const constraints = jsonObject(payload.constraints, "constraints");
         const preferences = jsonObject(payload.preferences, "preferences");
+        // L'application mobile ouvrait une recherche d'achat pour un bouton (« Proposer un prix »)
+        // ou une annonce (« Je vends… »). Sans objet à chercher, aucune mission n'est créée.
+        if (channel === "mobile" && !isSearchNeed(goal)) {
+          return jsonResponse({ ok: true, data: { mission: null, skipped: "not_a_search" } });
+        }
 
         const mission = await queryOne<any>(
           sb.from("waouh_agent_missions").insert({
@@ -2803,7 +2809,7 @@ Retourne uniquement JSON:
         const budgetMax=watchOnly?null:automatic&&requestedBudget&&autonomyRules?.budget_max?Math.min(requestedBudget,autonomyRules.budget_max):requestedBudget;
         const maxContacts = Math.min(integer(payload.max_contacts??autonomyRules?.max_contacts, "max_contacts", 3, 1, 20),autonomyRules?.max_contacts??20);
         const maxFollowups = Math.min(integer(payload.max_followups??autonomyRules?.max_followups, "max_followups", 1, 0, 5),autonomyRules?.max_followups??5);
-        const durationHours = Math.min(integer(payload.duration_hours??autonomyRules?.duration_hours, "duration_hours", 72, 1, 720),autonomyRules?.duration_hours??720);
+        const durationHours = Math.min(integer(payload.duration_hours??autonomyRules?.duration_hours, "duration_hours", DEFAULT_MISSION_HOURS, 1, 720),autonomyRules?.duration_hours??720);
         const minMatchScore = Math.max(0, Math.min(100, Number(payload.min_match_score ?? 70)));
         const minActionabilityScore = Math.max(0, Math.min(100, Number(payload.min_actionability_score ?? 65)));
         let requestKey = optionalString(payload.request_key, "request_key", 240);

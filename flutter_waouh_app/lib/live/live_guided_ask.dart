@@ -106,6 +106,27 @@ bool liveFreeTextIsNeed(String q) {
   return t.split(RegExp(r'\s+')).length <= 8;
 }
 
+/// Retire « je cherche », « je veux acheter »… déjà écrits (parité Web `bareNeed`).
+String liveBareNeed(String q) {
+  var text = q.trim();
+  for (var i = 0; i < 3; i++) {
+    final next = text
+        .replaceFirst(RegExp(r'^(?:bonjour|bonsoir|salut)[\s,.!]+', caseSensitive: false), '')
+        .replaceFirst(
+            RegExp(
+              r"^(?:je\s+(?:cherche|recherche|veux|voudrais|souhaite)|j[’']ai\s+besoin|cherche|recherche|trouve(?:[-\s]moi)?)(?=[\s:])\s*:?\s*",
+              caseSensitive: false,
+            ),
+            '')
+        .replaceFirst(RegExp(r'^(?:à\s+)?(?:acheter|trouver)\s+(?=\S)', caseSensitive: false), '')
+        .replaceFirst(RegExp(r"^(?:d[’']|de\s+)(?=une?\s)", caseSensitive: false), '')
+        .trim();
+    if (next == text) break;
+    text = next;
+  }
+  return text.length >= 2 ? text : q.trim();
+}
+
 /// Phrase naturelle comprise par le moteur du Chat, construite à partir du formulaire guidé.
 String liveGuidedAskText({
   required String kind,
@@ -120,22 +141,23 @@ String liveGuidedAskText({
   if (free) return liveFreeTextIsNeed(query) ? 'Je cherche $query' : query;
   final zone = city.trim();
   final max = liveGuidedBudget(budget);
+  final need = liveBareNeed(query);
   String text;
   switch (kind) {
     case 'acheter':
-      text = 'Je cherche à acheter $query';
+      text = 'Je cherche à acheter $need';
       break;
     case 'demander':
-      text = 'Je recherche : $query';
+      text = 'Je recherche : $need';
       break;
     case 'opportunite':
-      text = 'Je cherche une opportunité : $query';
+      text = 'Je cherche une opportunité : $need';
       break;
     case 'service':
-      text = 'Je cherche un service : $query';
+      text = 'Je cherche un service : $need';
       break;
     case 'prestation':
-      text = 'Je cherche un prestataire pour : $query';
+      text = 'Je cherche un prestataire pour : $need';
       break;
     default:
       text = _alreadyPhrased.hasMatch(query) ? query : 'Je cherche $query';

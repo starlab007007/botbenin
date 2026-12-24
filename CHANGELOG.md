@@ -3,6 +3,16 @@
 Format de version plateforme : `YYYY.MM.JJ` suivi d'un indice `.N` pour les livraisons du même jour (proposition, voir docs/PLAN_HARMONISATION.md).
 Chaque entrée relie Web, Flutter et Supabase.
 
+## Non publié — parcours fluide (24/12/2026)
+- **Visiteur** : les résultats s'affichent sans compte (consultation publique, aucune écriture). La connexion n'arrive que pour contacter, confier à Bot, activer une veille ou vendre ; l'offre ou la recherche est conservée 30 minutes.
+- **« Bot, occupe-t'en »** : la phrase reprend le dernier besoin et ouvre une veille de 7 jours, sans aucun droit de contact.
+- **Recherche sans résultat** : elle reste active et prévient quand une piste arrive, au lieu de se clôturer au premier passage. Le seuil de contact ne filtre plus les simples recommandations.
+- **Négociations confiées à Bot** : la reprise échouait depuis la migration `20261209121333` (relation ambiguë entre démarches et mandats) ; la relation est nommée et une lecture en échec est journalisée.
+- **Fausses recherches** : un bouton ou une annonce envoyés par l'application mobile ne créent plus de mission d'achat.
+- **Durée unique** : 7 jours par défaut partout. Un réglage déjà enregistré par la personne reste prioritaire.
+- **Annonces** : « Prix à demander » au lieu de « 0 FCFA » ; la ville écrite dans l'annonce est enregistrée ; « Je cherche à acheter » n'est plus doublé.
+- **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
+
 ## 2026.10.04.2
 - **WAOUH Opportunity OS / Avatar autonome borné** : NEXUS ne renvoie plus seulement un match ; chaque opportunité peut recevoir un **Contact Pack** avec readiness **R0–R5**, Actionability Score, meilleur canal et **Next Best Action**. Le classement combine désormais qualité du match et capacité réelle de Bot à agir. Les contacts C1 professionnels publics deviennent immédiatement exploitables après confirmation utilisateur. Nouveau **Channel Router** (WAOUH → WhatsApp → fallbacks déclarés, sans simuler un provider absent), apprentissage des canaux (envoi, échec, réponse, délai moyen), et **Universal Conversation Bus** reliant fabric/journey/mandate/article/thread/negotiation/deal entre Chat, NEXUS, WhatsApp et Deal Room.
 - **Mandats Avatar** : modes Assisté / Semi-autonome / Autonome, durée, seuils de match/actionability et canaux autorisés. Une demande devient une **intention persistante** réévaluée par un worker service/tick toutes les 10 min. Le scheduler réutilise le secret interne WAOUH déjà présent (`waouh_tel_internal_secret`) et n'ajoute aucun secret Vault. `max_contacts` est un plafond **cumulé sur tout le mandat**, pas par tick ; les relances sont espacées d'au moins 24 h, limitées par `max_followups` et désactivées en mode Assisté. Aucun paiement, changement de budget ou révélation de contact privé n'est accordé par le mandat.

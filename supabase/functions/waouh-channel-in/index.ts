@@ -46,6 +46,8 @@ import {
 } from "../_shared/waouh-signal-fabric.ts";
 import { assessQuality, compareUnified, diversifyBySource, qualityAdjustedScore } from "../_shared/waouh-unified-quality.ts";
 import { parseChatMandateDirective } from "../_shared/waouh-opportunity-os.ts";
+import { avatarAccountPaused } from "../_shared/waouh-automatic-mission.ts";
+import { isBareBotDelegation, lastWatchNeed, startBotWatch } from "../_shared/waouh-bot-watch.ts";
 
 
 const corsHeaders = {
@@ -1229,6 +1231,61 @@ Deno.serve(async (req) => {
       if (!external.ok) throw new Error("external_whatsapp_relay_failed");
       if (preference === "revoked") return await respond("Vous ne recevrez plus de mises en relation WAOUH par WhatsApp.");
       if (result?.handled) return await respond(result.reply || "Votre demande a été enregistrée. Envoyez SUIVI avec la référence de votre mission.");
+    }
+
+    // « Bot, occupe-t'en » : la personne confie la recherche qu'elle vient de faire. Bot met le
+    // besoin en veille et prévient ; cette phrase ne donne aucun droit de contacter quelqu'un.
+    // Dans une discussion ou sur une fiche, la phrase garde le sens de cet échange.
+    if (chatControl.automation_enabled && !clientMeta?.thread_id && !clientMeta?.article_id && isBareBotDelegation(text)) {
+      const ownerAuthId = String(user.auth_user_id ?? authUserId ?? "").trim();
+      let watchReply: string;
+      let watchId: string | null = null;
+      const { data: recent, error: recentError } = await sb.from("waouh_messages")
+        .select("text,direction,article_id,meta").eq("conversation_id", convId).is("thread_id", null)
+        .gte("created_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+        .neq("id", inboundMessageId).order("created_at", { ascending: false }).limit(20);
+      if (recentError) throw recentError;
+      const need = lastWatchNeed(recent ?? []);
+      if (!need) {
+        watchReply = "Dites-moi d’abord ce que vous cherchez ou vendez. Exemple : « Je cherche un plombier à Cotonou ».";
+      } else if (!ownerAuthId) {
+        watchReply = "Connectez-vous pour que je garde cette recherche et que je puisse vous prévenir.";
+      } else {
+        try {
+          if (await avatarAccountPaused(sb, ownerAuthId)) {
+            watchReply = "Bot est en pause. Réactivez-le dans les réglages de votre Avatar, puis redites-le-moi.";
+          } else {
+            const watch = await startBotWatch(sb, {
+              ownerId: ownerAuthId, need, city: city || null,
+              budgetMax: need.mode === "buy" ? chatBudgetMax(need.goal, "find_sellers") : null,
+              surface: channel === "whatsapp" ? "whatsapp_avatar" : "chat_bot_watch",
+            });
+            watchId = watch.id;
+            watchReply = watch.existing
+              ? `Je m’en occupe déjà : « ${need.goal} ». Je vous préviens dès qu’une piste arrive.`
+              : `Je m’en occupe : « ${need.goal} ». Je cherche pendant 7 jours et je vous préviens dès qu’une piste arrive. Je ne contacte personne sans votre accord.`;
+          }
+        } catch (watchError) {
+          console.error("[waouh-channel-in] bot watch failed", watchError);
+          watchReply = "Je n’ai pas pu garder cette recherche. Réessayez dans un instant.";
+        }
+      }
+      const { error: watchWriteError } = await sb.from("waouh_messages").insert({
+        conversation_id: convId, user_id: user.id, channel, direction: "out", text: watchReply,
+        web_session_id: sessionId, phone_number: phone, attachments: [],
+        meta: { intent: "bot_watch", avatar_mandate_id: watchId, correlation_id: correlationId },
+      });
+      if (watchWriteError) throw watchWriteError;
+      if (convId) {
+        await sb.from("waouh_conversations").update({ last_message: watchReply, updated_at: new Date().toISOString() }).eq("id", convId);
+      }
+      if (channel === "whatsapp" && phone && WAHA_BASE_URL) {
+        try { await sendWahaReply(WAHA_BASE_URL, wahaSession, replyChatIds, watchReply); }
+        catch (e) { console.error("WAHA send failed", e); }
+      }
+      return new Response(JSON.stringify({ ok: true, reply: watchReply, intent: "bot_watch", actions: [], avatar_mandate_id: watchId, user_id: user.id, conversation_id: convId }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // === Real "interested buyer" signal ===
@@ -2602,7 +2659,7 @@ Deno.serve(async (req) => {
         sellSide
           ? "Votre annonce reste visible : je vous préviens dès qu’un acheteur sérieux apparaît."
           : "Je préfère vous le dire plutôt que de vous proposer des offres sans rapport.",
-        "Dites-moi « Bot, occupe-t’en » et je cherche en continu, partout, puis je vous préviens dès que j’ai quelque chose.",
+        "Dites-moi « Bot, occupe-t’en » : je cherche pendant 7 jours et je vous préviens dès qu’une piste arrive.",
       ].join("\n\n");
     }
 
@@ -2684,7 +2741,7 @@ Deno.serve(async (req) => {
           console.warn("[waouh-channel-in] natural mandate activation failed", mandateError);
           reply = [
             reply,
-            "🤖 La recherche continue, mais je n’ai pas pu activer le mandat de contact pour le moment. Aucun contact automatique n’a été envoyé.",
+            "🤖 La recherche continue, mais je ne peux pas contacter de vendeur depuis ce message. Choisissez une offre, puis « Confier à Bot ». Personne n’a été contacté.",
           ].filter(Boolean).join("\n\n");
         }
       }

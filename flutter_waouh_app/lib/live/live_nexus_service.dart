@@ -1302,7 +1302,7 @@ class LiveNexusService {
     int quantity = 1,
     String deliveryTerms = '',
     String acceptanceTerms = '',
-    int durationHours = 72,
+    int durationHours = 168,
     int scanIntervalMinutes = 60,
     List<String> photos = const <String>[],
     String articleNotes = '',

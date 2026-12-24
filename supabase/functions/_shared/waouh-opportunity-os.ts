@@ -330,7 +330,7 @@ export function parseChatMandateDirective(
     ? 0
     : Math.max(0, Math.min(5, Number.isFinite(requestedFollowups) ? requestedFollowups : 1));
 
-  let durationHours = 72;
+  let durationHours = 168;
   const hours = normalized.match(/\b(?:pendant|durant|sur)\s+(\d{1,3})\s*h(?:eures?)?\b/i);
   const days = normalized.match(/\b(?:pendant|durant|sur)\s+(\d{1,2})\s*jours?\b/i);
   if (hours) durationHours = Number(hours[1]);

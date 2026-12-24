@@ -166,7 +166,7 @@ export default function WaouhAvatarCommercePage() {
   const [allowBusiness, setAllowBusiness] = useState(false);
   const [allowMediation, setAllowMediation] = useState(true);
   const [completionGoal, setCompletionGoal] = useState<"transaction" | "agreement" | "recommendations">("agreement");
-  const [durationHours, setDurationHours] = useState(72);
+  const [durationHours, setDurationHours] = useState(168);
   const [quantity, setQuantity] = useState(1);
   const [deliveryTerms, setDeliveryTerms] = useState("");
   const [acceptanceTerms, setAcceptanceTerms] = useState("");
@@ -552,7 +552,7 @@ export default function WaouhAvatarCommercePage() {
             <div className="min-w-0 flex-1">
               <div className="text-sm font-black text-slate-950">Mission automatique</div>
               <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-500">
-                Bot cherche pendant 72 h, dans vos limites.
+                Bot cherche pendant 7 jours, dans vos limites.
               </p>
             </div>
           </div>

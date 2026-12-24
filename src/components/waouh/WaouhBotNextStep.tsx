@@ -95,7 +95,7 @@ export function WaouhBotNextStep({
         budget_max: mode !== "sell" ? budget || undefined : undefined,
         max_contacts: picked,
         max_followups: autonomy === "assisted" ? 0 : 1,
-        duration_hours: 72,
+        duration_hours: 168,
         completion_goal: "agreement",
         scan_interval_minutes: 60,
         min_match_score: 70,

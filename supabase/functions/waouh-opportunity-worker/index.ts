@@ -9,6 +9,7 @@ import { notifyRoomDeliveryDelay, notifyRoomSilence, reachRoomOwner, relayRoomGu
 import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import {missionCriteria,missionMatches,opportunityWatchOnly,opportunityWatchPlan,missionContactMessage} from '../_shared/waouh-mission-domain.ts';
 import {avatarAccountPaused} from "../_shared/waouh-automatic-mission.ts";
+import { keepsWatching, recommendationsOnly } from "../_shared/waouh-bot-watch.ts";
 import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { autonomyWindowOpen,autonomyContactAllowed,normalizeAvatarAutonomy } from "../_shared/waouh-avatar-autonomy-settings.ts";
 import { CENTRAL_WAHA_SESSION } from "../_shared/waouh-central-whatsapp.ts";
@@ -824,7 +825,7 @@ async function queueNativeOpportunityMessage(
 
   const secret = await telRuntimeSecret("internal_secret").catch(() => "");
   if (secret) {
-    const dispatchFn = Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-e2e-test";
+    const dispatchFn = Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-tel-dispatch";
     const dispatch = fetch(`${SUPABASE_URL}/functions/v1/${dispatchFn}`, {
       method: "POST",
       headers: {
@@ -1516,8 +1517,10 @@ Deno.serve(async (req) => {
           .sort((a: any,b: any) => Number(b.scores.total_score) - Number(a.scores.total_score))
           .slice(0, Math.max(Number(mandate.max_contacts || 3) * 4, 12));
       } else {
+        // Le score total juge si Bot peut CONTACTER. Pour une simple recommandation, on montre
+        // les mêmes fiches pertinentes que la recherche du chat.
         ranked = ranked
-          .filter((row: any) => (opportunityWatchOnly(mandate.metadata)?Number(row.scores?.relevance_score||0)>=18:Number(row.scores?.total_score || 0) >= Number(intent.min_match_score || 75)))
+          .filter((row: any) => (opportunityWatchOnly(mandate.metadata)||recommendationsOnly(mandate)?Number(row.scores?.relevance_score||0)>=18:Number(row.scores?.total_score || 0) >= Number(intent.min_match_score || 75)))
           .slice(0, Math.max(Number(mandate.max_contacts || 3) * 4, 12));
       }
       ranked = ranked.filter((signal: any) => opportunityWatchOnly(mandate.metadata)||withinMandateBudget(mandate, signal));
@@ -1535,6 +1538,16 @@ Deno.serve(async (req) => {
         continue;
       }
       await finishLegacySearch(sb, mandate, ranked);
+      if (keepsWatching(mandate, ranked.length)) {
+        const nextAt = new Date(Date.now() + Math.max(30, Number(intent.scan_interval_minutes || 60)) * 60_000).toISOString();
+        const { error: watchScanError } = await sb.from("waouh_persistent_intents")
+          .update({ last_scan_at: new Date().toISOString(), next_scan_at: nextAt, last_result_count: 0, last_actionable_count: 0 }).eq("id", intent.id);
+        if (watchScanError) throw watchScanError;
+        const { error: watchRunError } = await sb.from("waouh_avatar_mandates")
+          .update({ last_run_at: new Date().toISOString(), next_run_at: nextAt }).eq("id", mandate.id).eq("status", "active");
+        if (watchRunError) throw watchRunError;
+        continue;
+      }
       if (mandate.metadata?.completion_goal === "recommendations") continue;
 
       let contactedThisRun = 0;

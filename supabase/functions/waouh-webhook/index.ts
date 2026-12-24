@@ -1,3 +1,4 @@
+import { cityFromListing, priceLabel } from "../_shared/waouh-bot-watch.ts";
 import {freeDiscoveryPlan,freeDiscoveryResultFits} from "../_shared/waouh-free-discovery.ts";
 import { CENTRAL_WAHA_SESSION, whatsAppPhoneCandidates } from "../_shared/waouh-central-whatsapp.ts";
 import { handleWhatsAppExchangeCommand } from "../_shared/waouh-whatsapp-exchange.ts";
@@ -1530,7 +1531,8 @@ Deno.serve(async (req) => {
           .filter((u: any) => typeof u === "string" && /^https?:\/\//i.test(u));
         // Sans position GPS (refusée ou absente), on publie quand même avec la ville.
         const hasPoint = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && !(Number(lat) === 0 && Number(lng) === 0);
-        const sellCity = user!.city || (typeof city === "string" && city.trim() ? city.trim() : null);
+        // La ville écrite dans l’annonce prime : elle dit où se trouve l’article.
+        const sellCity = cityFromListing(text) || user!.city || (typeof city === "string" && city.trim() ? city.trim() : null);
         const { data: art, error: artError } = await sb.from("waouh_articles").insert({
           seller_id: user!.id,
           title: resolvedTitle,
@@ -1904,7 +1906,7 @@ Deno.serve(async (req) => {
           const photoLine = photos.length > 0 ? `\n📸 ${photos.length} photo${photos.length > 1 ? "s" : ""}` : "";
           const priceTxt = p.prix_min && p.prix_max && p.prix_min !== p.prix_max
             ? `${fmt(Number(p.prix_min))} – ${fmt(Number(p.prix_max))}`
-            : fmt(Number(p.prix_min || p.prix_max || 0));
+            : priceLabel(p.prix_min || p.prix_max, fmt);
           const loc = [p.ville, p.quartier].filter(Boolean).join(" · ") || "?";
           return `*${idx}. ${p.titre}*\n💰 *${priceTxt}*\n🏙️ ${loc}${photoLine}\n✅ Partenaire vérifié`;
         }).join(`\n\n${waouhSep}\n\n`);
@@ -1955,7 +1957,7 @@ Deno.serve(async (req) => {
             } catch {}
           }
           officialExtras[idx] = { market_line: marketLine.replace(/^\n/, "").trim(), dist_km: distKmOfficial };
-          return `*${idx}. ${m.title}*\n💰 *${fmt(m.price)}*\n🏙️ ${m.city ?? "?"} · ${conditionLabels[m.condition] ?? "État à vérifier"}${distLine}${photoLine}${marketLine}`;
+          return `*${idx}. ${m.title}*\n💰 *${priceLabel(m.price, fmt)}*\n🏙️ ${m.city ?? "?"} · ${conditionLabels[m.condition] ?? "État à vérifier"}${distLine}${photoLine}${marketLine}`;
         }))).join(`\n\n${waouhSep}\n\n`);
 
         const radarList = radarTop.map((r: any, i: number) => {
