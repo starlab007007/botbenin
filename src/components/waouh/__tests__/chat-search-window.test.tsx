@@ -112,4 +112,21 @@ describe("fenêtre de recherche du Chat", () => {
     await render(search());
     expect(document.body.textContent).not.toMatch(/fabric|nexus|supabase|payload|score|external:/i);
   });
+
+  it("une information inconnue ne prend plus une case entière", async () => {
+    const base = search().results[0];
+    await render(search({ results: [{ ...base, condition: "Neuf" }] as ChatSearch["results"] }));
+    expect([...document.querySelectorAll(".wsl-pick .wsl-priority-facts dt")].map((x) => x.textContent)).toEqual(["État"]);
+    expect(document.querySelector(".wsl-pick .wsl-facts-missing")?.textContent).toBe("À demander : stock, livraison, vendeur");
+  });
+
+  it("sans résultat, « Bot, occupe-t’en » passe en premier et les compteurs à zéro disparaissent", async () => {
+    const watch = vi.fn();
+    await act(async () => root.render(<MemoryRouter><WaouhChatSearchWindow search={search({ kind: "service", goal: "électricien", results: [] })} onClose={() => {}} onWatch={watch} /></MemoryRouter>));
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".wsl-empty button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Bot, occupe-t’en", "Préciser le service"]);
+    expect(document.querySelector(".wsl-body > div")?.hasAttribute("hidden")).toBe(true);
+    await act(async () => buttons[0].click());
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
 });

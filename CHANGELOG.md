@@ -12,6 +12,9 @@ Chaque entrée relie Web, Flutter et Supabase.
 - **Lien direct vers une Deal Room** : un compte connecté n'est plus renvoyé vers la connexion pendant le chargement de sa session.
 - **Durée unique** : 7 jours par défaut partout. Un réglage déjà enregistré par la personne reste prioritaire.
 - **Annonces** : « Prix à demander » au lieu de « 0 FCFA » ; la ville écrite dans l'annonce est enregistrée ; « Je cherche à acheter » n'est plus doublé.
+- **Fiche d'offre** : seules les informations connues ont une case ; les autres tiennent sur une ligne « À demander ». « Intéressé » et « Confier à Bot » ont le même poids.
+- **Relecture d'un accord** : le prix est formaté (« 145 000 F ») et les trois boutons sont alignés.
+- **Aucun résultat** : « Bot, occupe-t'en » est la première action ; les compteurs à zéro ne s'affichent plus.
 - **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
 
 ## 2026.10.04.2

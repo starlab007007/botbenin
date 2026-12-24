@@ -150,7 +150,7 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
  }
  void schedulePoll(){timer?.cancel();timer=Timer(pollDelay(),(){if(!mounted)return;if((roomId!=null||(widget.fabricId==null&&widget.componentId==null))&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)unawaited(load());schedulePoll();});}
  static const termLabels={'amount':'Prix','quantity':'Quantité','scope':'Périmètre','deadline':'Remise / délai','exclusions':'Exclusions','expected_result':'Résultat attendu','payment':'Paiement','delivery_mode':'Remise','delivery_address':'Adresse de livraison','delivery_fee':'Frais de livraison'};
- String termValue(String k,Object? v){if(k=='delivery_mode')return v=='delivery'?'Livraison par un livreur':'Retrait en main propre';if(k=='delivery_fee')return money(v);return '$v';}
+ String termValue(String k,Object? v){if(k=='delivery_mode')return v=='delivery'?'Livraison par un livreur':'Retrait en main propre';if(k=='delivery_fee'||(k=='amount'&&(num.tryParse('$v')??0)>0))return money(v);return '$v';}
 
  // Raisonnement en direct pendant la recherche (même fil que le chat et le web).
  final reasonKey=GlobalKey();final List<ReasonStep> reasonShown=[],reasonQueue=[];Timer? reasonTimer;ReasonSummary? reasonSummary;

@@ -666,7 +666,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
           Text('${revealed ? 'Résultats reçus' : 'Recherche lancée'} · ${liveWaouhDateTime(reply?.createdAt ?? widget.startedAt)}', style: Theme.of(context).textTheme.bodySmall),
           WaouhStepBar(step: revealed && rows.isNotEmpty ? 2 : 1),
           const SizedBox(height: 14),
-          if (!revealed || rows.isEmpty) LiveReasoningFeed(
+          // Sans résultat, le déroulé s'efface : l'action utile passe en premier.
+          if (!revealed || (rows.isEmpty && _sell)) LiveReasoningFeed(
             steps: _steps,
             running: running,
             summary: revealed ? _summary : null,
@@ -700,7 +701,10 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
               ),
             if (rows.isEmpty && !_sell) ...[
               Text(copy.empty, style: Theme.of(context).textTheme.titleMedium),
-              OutlinedButton(onPressed: _delegating ? null : _watch, child: const Text('Activer la veille')),
+              const SizedBox(height: 6),
+              const Text('Bot continue à chercher et vous prévient dès qu’une piste arrive. Il ne contacte personne sans votre accord.'),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _delegating ? null : _watch, child: const Text('Bot, occupe-t’en')),
             ],
             if (rows.isNotEmpty && !_sell) ...[
               const SizedBox(height: 14),

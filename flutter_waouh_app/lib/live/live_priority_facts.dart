@@ -16,6 +16,14 @@ Map<String,String> livePriorityFacts(Map<String,dynamic> row,String journey,{Str
  return facts.map((k,v)=>MapEntry(k,v.isEmpty?'À confirmer':v));
 }
 
+/// Les informations connues d'abord ; les inconnues tiennent en une mention (parité Web).
+String livePriorityLine(Map<String,String> facts) {
+ final shown=facts.entries.where((f)=>f.key!='Localisation'&&f.key!='Source');
+ final known=shown.where((f)=>f.value!='À confirmer').take(2).map((f)=>'${f.key} : ${f.value}');
+ final missing=shown.where((f)=>f.value=='À confirmer').map((f)=>f.key.toLowerCase());
+ return [...known,if(missing.isNotEmpty) 'À demander : ${missing.join(', ')}'].join(' · ');
+}
+
 ({String heading, String empty, String others}) liveSearchJourneyCopy(String? kind) => switch (kind) {
   'vendre' => (heading: 'Pistes d’acheteurs', empty: 'Aucun acheteur correspondant pour le moment', others: 'Acheteurs'),
   'trouver' => (heading: 'Pistes trouvées', empty: 'Aucune piste assez proche', others: 'Autres pistes'),
