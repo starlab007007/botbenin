@@ -1,3 +1,4 @@
+import { cardFabricId, interestRoomPath } from "@/lib/waouh/interestNavigation";
 import { useVisualViewportHeight } from "../hooks/useVisualViewportHeight";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
@@ -125,24 +126,16 @@ function WaouhChatScreenInner() {
         const price = params.get("price") || "";
         const devise = params.get("devise") || "FCFA";
         const article = params.get("article") || "";
+        // Une annonce du Radar ouvre sa Deal Room guidée, comme tout « Intéressé ».
+        const room = cardFabricId({ article_id: article });
+        if (room) { navigate(interestRoomPath(room), { replace: true }); return; }
         const text = buildRadarInterestMessage({ title, intent, article, distance, price, devise });
 
         // Anti-spam: never re-send the exact same (article, intent) within 30s.
         // Identical to StatusCard's "intéressé" behavior — one canonical pipeline.
         const { fresh, remainingMs } = checkAndMarkRadarSend(article || `__${title}`, intent);
 
-        if (fresh && article) {
-          // Canonical buyer-interest pipeline (same edge function used by StatusCard).
-          supabase.functions
-            .invoke("waouh-buyer-interest", {
-              body: { article_id: article, source: "radar", intent },
-            })
-            .catch(() => {});
-          toast.success("Demande envoyée au vendeur", {
-            description: `📡 Radar WAOUH · ${title || "Article"}`,
-          });
-          setRadarPauseReason({ kind: "autosend", title, intent, at: Date.now() });
-        } else if (!fresh) {
+        if (!fresh) {
           const secs = Math.ceil(remainingMs / 1000);
           toast.info("Anti-spam : demande déjà envoyée", {
             description: `Patientez ${secs}s avant de renvoyer "${intent}" pour cet article.`,

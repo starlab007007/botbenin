@@ -22,6 +22,10 @@ class _LiveNotificationsScreenV2State extends State<LiveNotificationsScreenV2> {
       LiveWaouhController controller, LiveNotification item) async {
     await controller.markNotificationRead(item.id);
     if (!mounted) return;
+    if (item.roomRoute != null) {
+      context.go(item.roomRoute!);
+      return;
+    }
     if (item.isMatch) {
       final match = controller.matchFromNotification(item);
       await livePushMatchChat(context, match);
@@ -116,7 +120,7 @@ class _LiveNotificationsScreenV2State extends State<LiveNotificationsScreenV2> {
                           final item = items[index];
                           await controller.markNotificationRead(item.id);
                           if (!mounted) return;
-                          if (item.isMatch || action.kind == 'commerce') {
+                          if (item.roomRoute != null || item.isMatch || action.kind == 'commerce') {
                             await _open(controller, item);
                             return;
                           }

@@ -910,14 +910,22 @@ class LiveNotification {
 
   Map<String, dynamic> get smart => liveMap(payload['smart']);
 
+  /// Deal Room désignée par l'alerte : elle passe avant la discussion générale.
+  String? get roomRoute {
+    for (final value in [payload['url'], payload['target_route']]) {
+      final route = liveText(value).trim();
+      if (RegExp(r'^/app/(deal-room|chat)\?room_id=[0-9a-f-]{36}(&decision_version=[1-9][0-9]*)?$')
+          .hasMatch(route)) return route;
+    }
+    return null;
+  }
+
   String? get smartRoute {
+    if (roomRoute != null) return roomRoute;
     final value = liveText(
       smart['route'] ?? payload['target_route'] ?? payload['action_url'],
     ).trim();
-    if (value.startsWith('/app/') && !value.startsWith('//')) return value;
-    final roomRoute = liveText(payload['url']);
-    return RegExp(r'^/app/deal-room\?room_id=[0-9a-f-]{36}(&decision_version=[1-9][0-9]*)?$')
-        .hasMatch(roomRoute) ? roomRoute : null;
+    return value.startsWith('/app/') && !value.startsWith('//') ? value : null;
   }
 
   List<LiveSmartAction> get smartActions {
@@ -972,7 +980,7 @@ class LiveNotification {
     return value.isEmpty ? body : value;
   }
 
-  String? get smartActionUrl => primarySmartAction?.route ?? smartRoute ?? actionUrl;
+  String? get smartActionUrl => roomRoute ?? primarySmartAction?.route ?? smartRoute ?? actionUrl;
 
   factory LiveNotification.fromJson(Map<String, dynamic> row) {
     final payload = liveMap(row['payload'] ?? row['metadata']);

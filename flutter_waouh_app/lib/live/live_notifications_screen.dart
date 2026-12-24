@@ -55,7 +55,9 @@ class LiveNotificationsScreen extends StatelessWidget {
                   onTap: () async {
                     await controller.markNotificationRead(item.id);
                     if (!context.mounted) return;
-                    if (item.isMatch) {
+                    if (item.roomRoute != null) {
+                      context.go(item.roomRoute!);
+                    } else if (item.isMatch) {
                       final match = controller.matchFromNotification(item);
                       await livePushMatchChat(context, match);
                     } else if (item.conversationId != null &&

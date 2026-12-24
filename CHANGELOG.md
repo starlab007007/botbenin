@@ -25,6 +25,9 @@ Chaque entrée relie Web, Flutter et Supabase.
 - **Panne de l'IA** : le chat continue de répondre avec ses règles locales.
 - **Offre à 0 F** refusée. « Offre produit » n'est plus étiquetée « Demande d'un acheteur » et les codes internes (« COMMERCE », « PROPOSED ») ne s'affichent plus.
 - **Pages sans compte** (vendeur invité, livreur) : en-tête lisible sur téléphone.
+- **« Intéressé » ouvre toujours la Deal Room guidée** (Web et Android), avec ou sans prix affiché, depuis les résultats, les statuts, le Radar ou en écrivant « intéressé 2 ». Aucune offre ne part sans confirmation.
+- **Échange déjà commencé avec ce vendeur** : il est rouvert ; aucune seconde négociation, aucun message de plus.
+- **Côté vendeur** : l'alerte ouvre la Deal Room concernée (migration `20261224200000`) et le point de l'avatar propose « Ouvrir la demande ».
 - **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
 
 ## 2026.10.04.2

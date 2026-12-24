@@ -17,6 +17,7 @@ import 'live_product_presentation.dart';
 import 'live_reasoning.dart';
 import 'live_nexus_find_panel.dart' show LiveReasoningFeed;
 import 'live_automatic_offers.dart' show liveOfferReachable;
+import 'live_models.dart' show LiveMatch, liveMatchKey;
 import 'live_room_journey.dart';
 import 'live_room_proposal_sheet.dart';
 import 'live_market_verdict.dart';
@@ -40,6 +41,7 @@ String roomError(Object error){
   'budget_exceeded':'Le total dépasse le budget du mandat.',
   'price_floor_not_met':'Le prix proposé est inférieur au prix plancher du mandat.',
   'invalid_delivery_fee':'Indiquez des frais de livraison valides.',
+  'existing_thread':'Un échange est déjà en cours avec ce vendeur. Retrouvez-le dans vos discussions.',
   'sale_article_required':'Choisissez votre article à vendre.','application_dossier_required':'Présentez votre candidature en quelques lignes (30 caractères minimum).','own_offer':'Cette piste vous appartient.','application_not_submitted':'Le dossier doit d’abord être transmis.','application_outcome_recorded':'Votre réponse à ce dossier est déjà enregistrée.','invalid_outcome':'Choisissez si le dossier est retenu ou non.','invalid_outcome_note':'La note doit contenir entre 3 et 500 caractères.','agreement_already_confirmed':'L’accord est déjà confirmé. En cas de souci, utilisez « Signaler un problème ».','offer_not_found':'Cette offre n’est plus accessible. Reprenez la recherche.','article_unavailable':'Cette offre n’est plus disponible.','invalid_amount':'Indiquez un montant supérieur à zéro.','article_reserved':'Cet article vient d’être réservé par un autre acheteur. Choisissez une autre offre.','quote_in_xof_required':'Cette offre n’est pas dans un format compatible pour l’instant.','offer_version_changed':'Les conditions ont changé. Relisez la nouvelle version avant de confirmer.','mandate_revision_changed':'Le mandat a changé. Actualisez avant de continuer.','initial_offer_outside_budget':'L’offre de départ doit respecter votre plafond.','takeover_required':'Reprenez la main avant d’écrire ou de proposer.','mandate_expired':'Le mandat est arrivé à échéance. Définissez un nouveau mandat.','invalid_hours':'Vérifiez les horaires du mandat.','invalid_limits':'Choisissez une durée de 1 à 168 heures et au maximum 2 relances.','module_unavailable':'Ce module est actuellement indisponible.','forbidden':'Cet échange est privé.','contact_unavailable':'Ce vendeur ne peut pas être joint pour le moment. Choisissez une autre offre.','legacy_room_requires_reconciliation':'Un échange historique doit être relié avant de continuer.'}[roomErrorCode(error)]??'Cette action n’a pas pu être confirmée. Actualisez puis réessayez.';
 }
 
@@ -103,6 +105,14 @@ String? externalContactText(dynamic contact) {
   }[status] ?? 'Contact en préparation';
 }
 
+/// Une négociation est déjà commencée avec ce vendeur : on la reprend au lieu d'en ouvrir une seconde.
+class LiveExistingThread implements Exception {
+  const LiveExistingThread(this.thread);
+  final Map<String, dynamic> thread;
+  @override
+  String toString() => 'existing_thread';
+}
+
 class LiveDealRoomService {
  LiveDealRoomService(this.client);
  final SupabaseClient client;
@@ -115,7 +125,7 @@ class LiveDealRoomService {
   if(!read){var request=prefs.getString(key);if(request==null){final random=Random.secure();final hex=List<int>.generate(16,(_)=>random.nextInt(256)).map((n)=>n.toRadixString(16).padLeft(2,'0')).join();request='${hex.substring(0,8)}-${hex.substring(8,12)}-4${hex.substring(13,16)}-8${hex.substring(17,20)}-${hex.substring(20)}';await prefs.setString(key,request);}body['request_id']=request;}
   final FunctionResponse result;
   try{result=await client.functions.invoke('waouh-deal-room',body:{'action':action,'payload':body},headers:{'Authorization':'Bearer ${session.accessToken}'});}
-  on FunctionException catch(e){final d=e.details;throw StateError(d is Map&&d['error']!=null?'${d['error']}':'request_failed');}
+  on FunctionException catch(e){final d=e.details;if(d is Map&&d['error']=='existing_thread'&&d['thread'] is Map){await prefs.remove(key);throw LiveExistingThread(Map<String,dynamic>.from(d['thread'] as Map));}throw StateError(d is Map&&d['error']!=null?'${d['error']}':'request_failed');}
   if(client.auth.currentUser?.id!=session.user.id)throw StateError('Votre compte a changé.');
   final data=result.data;if(data is! Map||data['ok']!=true)throw StateError('${data is Map?data['error']:'Action non confirmée'}');
   if(!read)await prefs.remove(key);
@@ -182,11 +192,18 @@ class _LiveDealRoomScreenState extends State<LiveDealRoomScreen> with WidgetsBin
         }
       }
     }else{rooms=(data['rooms'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}});if(nextId!=null)widget.onResolved?.call(nextId,'${data['title']??'Échange'}');if(widget.delegate&&!delegationShown&&room!=null){delegationShown=true;await mandate();}
-  }catch(e){if(mounted&&generation==v)setState(()=>error=roomError(e));}finally{refreshing=false;}
+  }on LiveExistingThread catch(e){if(mounted&&generation==v)resumeThread(e.thread);}catch(e){if(mounted&&generation==v)setState(()=>error=roomError(e));}finally{refreshing=false;}
+ }
+ void resumeThread(Map<String,dynamic> t) {
+  final router=GoRouter.of(context);final threadId='${t['thread_id']}',articleId='${t['article_id']}';
+  final match=LiveMatch(key:liveMatchKey(articleId,'buyer',null,threadId),articleId:articleId,role:'buyer',title:'${t['title']??'Annonce'}',lastAt:DateTime.now(),threadId:threadId,negotiationId:t['negotiation_id']?.toString(),price:double.tryParse('${t['price']}'),city:t['city']?.toString(),source:'results_interested');
+  widget.onClose?.call();
+  router.go(Uri(path:'/app/chat',queryParameters:{'match_key':match.key}).toString(),extra:match);
  }
  Future<Map<String,dynamic>?> act(String action,[Map<String,dynamic> p=const {}]) async {
   if(busy)return null;final v=++generation;setState((){busy=true;error='';notice='';});
   try{final d=await api.call(action,{if(roomId!=null)'deal_room_id':roomId,...p});if(!mounted||v!=generation)return null;setState((){if(d['deal_room_id']!=null){room={...d,'messages':mergeRoomMessages(room?['deal_room_id']==d['deal_room_id']?(room?['messages'] as List? ?? []):[],d['messages'] as List? ?? [])};roomId='${d['deal_room_id']}';}});return d;}
+  on LiveExistingThread catch(e){if(mounted&&v==generation)resumeThread(e.thread);return null;}
   catch(e){
    if(mounted&&v==generation){
     setState(()=>error=roomError(e));

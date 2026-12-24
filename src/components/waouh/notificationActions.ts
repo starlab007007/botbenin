@@ -1,6 +1,6 @@
 import { getMatchKind, type WaouhNotification } from "@/hooks/waouhNotificationTypes";
 import { correlationIdFor, traceUi } from "./waouhCorrelation";
-import { readWaouhSmartEnvelope, waouhSmartRoute } from "@/lib/waouh/smartPayload";
+import { readWaouhSmartEnvelope, waouhRoomRoute, waouhSmartRoute } from "@/lib/waouh/smartPayload";
 
 export type OpenNotificationOptions = {
   /** Optional: invoked for `deal_payment_request` notifications to display the payment dialog. */
@@ -36,6 +36,13 @@ export function openNotificationTarget(
       dealId: (n.payload as any).deal_id,
       amount: (n.payload as any)?.amount,
     });
+    return true;
+  }
+
+  const roomRoute = waouhRoomRoute(n.payload);
+  if (roomRoute && options.onNavigate) {
+    options.beforeOpen?.();
+    options.onNavigate(roomRoute);
     return true;
   }
 

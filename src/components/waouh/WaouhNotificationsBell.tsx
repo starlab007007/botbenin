@@ -13,7 +13,7 @@ import {
 } from "@/hooks/waouhNotificationTypes";
 import { WaouhDealPaymentDialog } from "./WaouhDealPaymentDialog";
 import { WaouhAttentionBadge } from "@/components/waouh/WaouhAttentionBadge";
-import { readWaouhSmartEnvelope, waouhSmartActions, waouhSmartDisplayText, waouhSmartRoute } from "@/lib/waouh/smartPayload";
+import { readWaouhSmartEnvelope, waouhSmartActions, waouhSmartDisplayText, waouhRoomRoute, waouhSmartRoute } from "@/lib/waouh/smartPayload";
 
 const BADGE_STYLES: Record<string, string> = {
   radar_match: "bg-violet-600 text-white",
@@ -149,7 +149,10 @@ export const WaouhNotificationsBell: React.FC<{
                     setOpen(false);
                     return;
                   }
-                  if (isMatch && n.article_id) {
+                  const roomRoute = waouhRoomRoute(n.payload);
+                  if (roomRoute) {
+                    navigate(roomRoute);
+                  } else if (isMatch && n.article_id) {
                     window.dispatchEvent(
                       new CustomEvent("waouh:open-match-chat", {
                         detail: {

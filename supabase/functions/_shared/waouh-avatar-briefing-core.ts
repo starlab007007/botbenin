@@ -46,6 +46,41 @@ export async function savePrefs(sb: any, authUserId: string, raw: unknown): Prom
 const OPEN_NEG = new Set(["proposed", "countered"]);
 const hoursSince = (iso: string | null | undefined, now: Date) => (iso ? Math.max(0, (now.getTime() - Date.parse(iso)) / 3600_000) : 0);
 
+/** Deal Rooms où c'est au tour de la personne : conditions à confirmer, ou dernier message de l'autre resté sans réponse. */
+export async function roomsAwaiting(sb: any, authUserId: string): Promise<Array<{ roomId: string; title: string }>> {
+  try {
+    const [{ data: owned }, { data: joined }] = await Promise.all([
+      sb.from("waouh_deal_room_links").select("id").eq("owner_id", authUserId).eq("active", true).order("created_at", { ascending: false }).limit(30),
+      sb.from("waouh_convergence_components").select("id").eq("provider_id", authUserId).order("created_at", { ascending: false }).limit(30),
+    ]);
+    const mine = new Set((owned ?? []).map((r: any) => String(r.id)));
+    const ids = [...new Set([...mine, ...(joined ?? []).map((r: any) => String(r.id))])];
+    if (!ids.length) return [];
+    const [{ data: links }, { data: parts }, { data: agreements }, { data: messages }] = await Promise.all([
+      sb.from("waouh_deal_room_links").select("id,active,blocked_reason,control_mode").in("id", ids),
+      sb.from("waouh_convergence_components").select("id,title").in("id", ids),
+      sb.from("waouh_convergence_agreements").select("component_id,status,owner_accepted_at,provider_accepted_at").in("component_id", ids),
+      sb.from("waouh_business_messages").select("component_id,actor_id").in("component_id", ids).order("created_at", { ascending: false }).limit(300),
+    ]);
+    const title = new Map((parts ?? []).map((p: any) => [String(p.id), String(p.title ?? "Échange")]));
+    const agreement = new Map((agreements ?? []).map((a: any) => [String(a.component_id), a]));
+    const lastActor = new Map<string, string>();
+    for (const m of messages ?? []) if (!lastActor.has(String(m.component_id))) lastActor.set(String(m.component_id), String(m.actor_id));
+    const recent = [...lastActor.keys()];
+    return (links ?? []).filter((l: any) => {
+      const id = String(l.id), a: any = agreement.get(id), owner = mine.has(id);
+      if (!l.active || l.blocked_reason) return false;
+      if (a?.status === "proposed") return !(owner ? a.owner_accepted_at : a.provider_accepted_at);
+      if (a) return false;
+      if (owner && l.control_mode === "bot") return false;
+      return lastActor.has(id) && lastActor.get(id) !== authUserId;
+    }).map((l: any) => String(l.id))
+      // L'échange le plus récemment animé d'abord.
+      .sort((x: string, y: string) => recent.indexOf(x) - recent.indexOf(y))
+      .slice(0, 10).map((id: string) => ({ roomId: id, title: title.get(id) ?? "Échange" }));
+  } catch { return []; }
+}
+
 /** Activité de l'utilisateur (toutes ses identités). Borné : 60 fils, 10 fils externes. */
 export async function collectActivity(sb: any, user: { id: string; auth_user_id?: string | null; phone_number?: string | null; web_session_id?: string | null; display_name?: string | null }, now: Date): Promise<Activity> {
   const activity = emptyActivity(user.display_name ?? null);
@@ -128,6 +163,7 @@ export async function collectActivity(sb: any, user: { id: string; auth_user_id?
     authId ? missionsWithGoals() : Promise.resolve(0),
     authId ? headCount(() => sb.from("waouh_opportunity_journeys").select("id", { count: "exact", head: true }).eq("owner_id", authId).not("last_contact_at", "is", null).is("completed_at", null)) : Promise.resolve(0),
   ]);
+  activity.roomsToAnswer = authId ? await roomsAwaiting(sb, authId) : [];
   activity.searches = profiles + watches;
   activity.missions = missions;
   activity.contacted = contacted;

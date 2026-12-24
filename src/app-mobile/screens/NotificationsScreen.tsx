@@ -12,6 +12,7 @@ import {
   primaryWaouhSmartAction,
   readWaouhSmartEnvelope,
   waouhSmartDisplayText,
+  waouhRoomRoute,
   waouhSmartRoute,
 } from "@/lib/waouh/smartPayload";
 import { Button } from "@/components/ui/button";
@@ -160,6 +161,8 @@ export default function NotificationsScreen() {
   };
 
   const onOpenWaouh = (n: WaouhNotification) => {
+    const roomRoute = waouhRoomRoute(n.payload);
+    if (roomRoute) { waouh.markRead(n.id); navigate(roomRoute); return; }
     const matchKind = getMatchKind(n.template);
     if (matchKind && n.article_id) {
       const detail = {

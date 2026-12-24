@@ -146,6 +146,21 @@ Deno.serve(async req=>{
     if (counterpart?.auth_user_id === user.id) return jsonResponse({ ok: false, error: "own_offer" }, 403);
    }
    record = { ...signal, ...article };
+   // Un échange déjà commencé avec ce vendeur se poursuit : jamais une seconde négociation, ni un second message.
+   if (!saleArticleId) {
+    const { data: known } = await sb.from("waouh_deal_room_links").select("id")
+     .eq("owner_id", user.id).eq("source_ref", fabric).eq("active", true).is("blocked_reason", null).limit(1).maybeSingle();
+    if (!known) {
+     const { data: identities } = await sb.from("waouh_users").select("id").eq("auth_user_id", user.id).limit(50);
+     const { data: thread } = await sb.from("waouh_chat_threads").select("id,negotiation_id,deal_id")
+      .eq("thread_type", "product_meet").eq("article_id", articleId).not("status", "in", "(concluded,cancelled)")
+      .in("buyer_user_id", (identities ?? []).map((row: { id: string }) => row.id))
+      .or("negotiation_id.not.is.null,deal_id.not.is.null")
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+     if (thread) return jsonResponse({ ok: false, error: "existing_thread", thread: {
+      thread_id: thread.id, negotiation_id: thread.negotiation_id, article_id: articleId, title: article.title, price: article.price, city: article.city } }, 409);
+    }
+   }
   }
   const product = productSnapshot(record);
   if (!product) return jsonResponse({ ok: false, error: "offer_not_found" }, 404);

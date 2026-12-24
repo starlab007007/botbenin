@@ -5,6 +5,7 @@ import { useWaouhResync } from "@/lib/waouh/resync";
 import { waouhDateTime } from '@/lib/waouh/dateTime';
 import { WaouhChatSearchWindow, type ChatSearch } from "@/components/waouh/WaouhChatSearchWindow";
 import { isChatSearchGoal } from "@/lib/waouh/chatSearchGoal";
+import { cardFabricId, interestRoomPath, isTypedInterest, typedInterest } from "@/lib/waouh/interestNavigation";
 import { GUIDED_ASK_EVENT, takeGuidedAsk } from "@/lib/waouh/guidedAsk";
 import { assertChatResponse, normalizeChatReply, mergeChatRows, reconcileChatResponse } from "@/lib/chatReply";
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -313,6 +314,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
     if (id === "avatar:reglages") { setAvatarSettingsSignal((n) => n + 1); return; }
     if (id === "aide:acheter") { setInput("Je cherche "); setTimeout(() => inputRef.current?.focus(), 0); return; }
     if (id === "aide:vendre") { setSellOpen(true); return; }
+    if (id.startsWith("ouvrir-salon:")) { navigate(`/app/chat?room_id=${encodeURIComponent(id.slice("ouvrir-salon:".length))}`); return; }
     if (id.startsWith("ouvrir-deal:")) {
       const detail = {
         article_id: a.article_id, thread_id: a.thread_id ?? null, negotiation_id: a.negotiation_id ?? null,
@@ -712,6 +714,18 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
     searchHint?: { force?: boolean; goal?: string; kind?: ChatSearch["kind"]; budget?: number | null }
   ) => {
     if (!text && atts.length === 0) return;
+    // « Intéressé » (bouton ou texte) ouvre la Deal Room guidée de l'offre visée, sans message intermédiaire.
+    if (atts.length === 0) {
+      const latest = (list: Msg[]) => [...list].reverse().map((m) => (m.direction === "out" ? normalizeChatReply(m).results : [])).find((rows) => rows.length > 0) ?? [];
+      let fabric: string | null = null;
+      if (metaOverride.commerce_action === "open_deal") fabric = cardFabricId(metaOverride as Parameters<typeof cardFabricId>[0]);
+      else if (isTypedInterest(text)) {
+        // Après un rechargement, les offres ne sont plus à l'écran : on relit le dernier résultat du compte.
+        const shown = latest(messages);
+        fabric = typedInterest(text, shown.length ? shown : latest((await fetchPage([], null, PAGE_INITIAL).catch(() => ({ messages: [] as Msg[] }))).messages));
+      }
+      if (fabric) { setChatSearch(null); navigate(interestRoomPath(fabric)); return; }
+    }
     // Un envoi est déjà en cours : le clic n'est plus perdu, il part juste après (sans doublon).
     if (sendingRef.current) {
       const key = JSON.stringify([text, metaOverride]);

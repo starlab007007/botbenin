@@ -56,6 +56,16 @@ List<Map<String, dynamic>> _resultRows(LiveMessage message) {
   return const <Map<String, dynamic>>[];
 }
 
+/// Offres du dernier message de résultats du chat.
+List<Map<String, dynamic>> liveLatestResultRows(List<LiveMessage> messages) {
+  LiveMessage? latest;
+  for (final message in messages) {
+    if (_resultRows(message).isEmpty) continue;
+    if (latest == null || !message.createdAt.isBefore(latest.createdAt)) latest = message;
+  }
+  return latest == null ? const <Map<String, dynamic>>[] : _resultRows(latest);
+}
+
 String _rowTitle(Map<String, dynamic> row) {
   for (final key in const ['title', 'name', 'nom', 'subject', 'label']) {
     final v = '${row[key] ?? ''}'.trim();
