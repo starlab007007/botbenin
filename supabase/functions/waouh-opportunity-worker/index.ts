@@ -10,6 +10,7 @@ import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import {missionCriteria,missionMatches,opportunityWatchOnly,opportunityWatchPlan,missionContactMessage} from '../_shared/waouh-mission-domain.ts';
 import {avatarAccountPaused} from "../_shared/waouh-automatic-mission.ts";
 import { keepsWatching, recommendationsOnly } from "../_shared/waouh-bot-watch.ts";
+import { askPriceMessage, catalogSellerAccount, ownerApprovalSummary, withoutOwnListings } from "../_shared/waouh-bot-contact.ts";
 import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { autonomyWindowOpen,autonomyContactAllowed,normalizeAvatarAutonomy } from "../_shared/waouh-avatar-autonomy-settings.ts";
 import { CENTRAL_WAHA_SESSION } from "../_shared/waouh-central-whatsapp.ts";
@@ -555,7 +556,7 @@ async function openCanonicalInternalDeal(
   if (!response.ok || body?.error) {
     return {
       contacted: false,
-      reason: String(body?.error || `buyer_interest_${response.status}`),
+      reason: body?.code === "price_missing" ? "price_missing" : String(body?.error || `buyer_interest_${response.status}`),
     };
   }
   if (body?.skipped === "self") {
@@ -642,17 +643,25 @@ async function contactInternal(
   // BUY/ASK + article/catalogue WAOUH : one canonical writer. A catalog item is
   // first promoted to an article by waouh-buyer-interest, then the authoritative
   // thread_id/negotiation is returned and attached to the same Journey.
+  let priceMissing = false;
   if ((articleId || catalogId) && mandate.mode !== "sell") {
-    return await openCanonicalInternalDeal(sb, mandate, signal, journey, {
+    const opened = await openCanonicalInternalDeal(sb, mandate, signal, journey, {
       articleId: articleId ? String(articleId) : null,
       catalogId: catalogId ? String(catalogId) : null,
     });
+    // Sans prix, aucune négociation ne peut s'ouvrir : Bot demande d'abord le prix au vendeur.
+    if (opened.contacted || opened.reason !== "price_missing") return opened;
+    priceMissing = true;
   }
 
-  if (mandate.allow_blind_message === false) return { contacted: false, reason: "mediation_not_allowed" };
-  const recipient = await resolveInternalRecipient(sb, signal);
+  const recipient = await resolveInternalRecipient(sb, signal) ??
+    (priceMissing && catalogId ? await catalogSellerAccount(sb, String(catalogId)) : null);
   if (!recipient?.auth_user_id || recipient.auth_user_id === mandate.owner_id) {
-    return { contacted: false, reason: "internal_recipient_missing" };
+    return { contacted: false, reason: priceMissing ? "price_missing" : "internal_recipient_missing" };
+  }
+  // La mise en relation exige le droit du mandat ou l'accord donné pour cette piste précise.
+  if (mandate.allow_blind_message === false && !journey.metadata?.contact_approved) {
+    return { contacted: false, reason: priceMissing ? "price_unknown_approval" : "mediation_not_allowed" };
   }
   const ref = `autonomy:waouh:${mandate.id}:${signal.fabric_id}`;
   const { data: already } = await sb.from("waouh_conversation_bus_events")
@@ -660,7 +669,7 @@ async function contactInternal(
   if (already) return { contacted: false, reason: "already_contacted" };
 
   if (!await claimAvatarContact(sb, mandate, journey, await internalContactEndpoint(recipient))) return { contacted: false, reason: "person_contact_cooldown" };
-  const message = missionContactMessage(mandate,signal.subject||mandate.goal)??(mandate.mode === "sell"
+  const message = priceMissing ? askPriceMessage(signal.subject || mandate.goal) : missionContactMessage(mandate,signal.subject||mandate.goal)??(mandate.mode === "sell"
     ? `WAOUH accompagne un vendeur dont l’offre correspond à votre besoin « ${signal.subject || mandate.goal} ». Acceptez-vous que WAOUH poursuive cette mise en relation ?`
     : `WAOUH accompagne un acheteur intéressé par « ${signal.subject || mandate.goal} ». Acceptez-vous que WAOUH poursuive cette mise en relation ?`);
 
@@ -1524,6 +1533,7 @@ Deno.serve(async (req) => {
           .slice(0, Math.max(Number(mandate.max_contacts || 3) * 4, 12));
       }
       ranked = ranked.filter((signal: any) => opportunityWatchOnly(mandate.metadata)||withinMandateBudget(mandate, signal));
+      ranked = await withoutOwnListings(sb, String(mandate.owner_id), ranked);
       if(mandate.metadata?.automatic_follow||mandate.metadata?.mission_context)ranked=rankOfferChoices(ranked.map(row=>({...row,fabric_id:row.fabric_id??row.id})),{query:mandate.goal,city:mandate.city,budget:mandate.budget_max,mode:mandate.mode,priority:mandate.metadata?.comparison_priority,...(mandate.metadata?.mission_context?missionCriteria(mandate.metadata.mission_context):{})}).slice(0,4);
       result.matches += ranked.length;
       if(opportunityWatchOnly(mandate.metadata)){
@@ -1610,6 +1620,11 @@ Deno.serve(async (req) => {
           result.skipped++;
           if (contactResult.reason === "email_approval_required") {
             await requestAvatarApproval(sb,mandate,journey,"send_message",`email-contact:${journey.id}`,"Autoriser cet e-mail de prise de contact avec un lien de réponse invité ?");
+            continue;
+          }
+          const approvalSummary = ownerApprovalSummary(contactResult.reason, signal.subject || mandate.goal, mandate.mode);
+          if (approvalSummary) {
+            await requestAvatarApproval(sb, mandate, journey, "send_message", `contact:${journey.id}`, approvalSummary);
             continue;
           }
           await sb.from("waouh_opportunity_journeys").update({ last_action: contactResult.reason || "channel_unavailable", next_action: "Vérifier le canal ou choisir une autre piste", last_message: "Le contact n’a pas encore été envoyé. Une autre voie de contact est nécessaire." }).eq("id", journey.id);

@@ -205,6 +205,13 @@ export async function reconcileAvatarApprovals(sb: any, limit = 20, approvalId?:
           }).eq('id', journey.id);
           await avatarNotice(sb, journey.owner_id, `legacy-approved:${approval.id}`, 'Votre mise en relation acceptée est disponible dans la Deal Room.', { ...journey, thread_id: result.threadId });
           outcome = 'thread_opened';
+        } else if (journey.mode !== 'sell' && String(journey.fabric_id ?? '').startsWith('catalog:')) {
+          // Annonce sans prix : le vendeur est d'accord, Bot réessaie d'ouvrir la discussion à chaque passage.
+          await avatarNotice(sb, journey.owner_id, `seller-price-awaited:${approval.id}`, 'Le vendeur accepte la mise en relation. La discussion s’ouvrira dès qu’il aura indiqué son prix.', journey);
+          await sb.from('waouh_opportunity_journeys').update({ stage: 'contact_ready', last_action: 'seller_price_awaited',
+            last_message: 'Vendeur d’accord. En attente de son prix.', next_best_action: 'CONTACT_NOW',
+          }).eq('id', journey.id);
+          outcome = 'seller_price_awaited';
         } else {
           await avatarNotice(sb, journey.owner_id, `legacy-article-required:${approval.id}`, 'Votre mise en relation est acceptée. Sélectionnez l’article à proposer pour ouvrir la Deal Room.', journey);
           await sb.from('waouh_opportunity_journeys').update({ stage: 'contact_ready', last_action: 'article_selection_required',

@@ -15,6 +15,9 @@ Chaque entrée relie Web, Flutter et Supabase.
 - **Fiche d'offre** : seules les informations connues ont une case ; les autres tiennent sur une ligne « À demander ». « Intéressé » et « Confier à Bot » ont le même poids.
 - **Relecture d'un accord** : le prix est formaté (« 145 000 F ») et les trois boutons sont alignés.
 - **Aucun résultat** : « Bot, occupe-t'en » est la première action ; les compteurs à zéro ne s'affichent plus.
+- **Bot ne reste plus muet devant une bonne piste** : s'il lui manque le droit de mise en relation, il demande l'accord de la personne pour cette piste précise ; le mandat n'est jamais élargi.
+- **Annonce sans prix** : Bot propose de demander le prix au vendeur au lieu d'échouer ; la discussion s'ouvre dès que le prix est ajouté.
+- **Ses propres annonces** : Bot ne les propose plus à la personne qui les a publiées.
 - **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
 
 ## 2026.10.04.2
