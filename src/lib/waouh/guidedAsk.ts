@@ -32,7 +32,8 @@ export type GuidedAsk = {
 
 export const GUIDED_ASK_EVENT = "waouh:guided-ask";
 const KEY = "waouh_pending_guided_ask";
-const MAX_AGE_MS = 2 * 60_000;
+/** Le temps de créer un compte ou de se connecter : la demande attend le retour dans cet onglet. */
+const MAX_AGE_MS = 30 * 60_000;
 
 export const GUIDED_KIND_LABEL: Record<GuidedKind, string> = {
   acheter: "Achat",
@@ -59,6 +60,22 @@ export function freeTextIsNeed(q: string): boolean {
   return t.split(/\s+/).length <= 8;
 }
 
+/** Retire « je cherche », « je veux acheter »… déjà écrits : la formule du parcours n'est jamais doublée. */
+export function bareNeed(q: string): string {
+  let text = q.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = text
+      .replace(/^(?:bonjour|bonsoir|salut)[\s,.!]+/i, "")
+      .replace(/^(?:je\s+(?:cherche|recherche|veux|voudrais|souhaite)|j[’']ai\s+besoin|cherche|recherche|trouve(?:[-\s]moi)?)(?=[\s:])\s*:?\s*/i, "")
+      .replace(/^(?:à\s+)?(?:acheter|trouver)\s+(?=\S)/i, "")
+      .replace(/^(?:d[’']|de\s+)(?=une?\s)/i, "")
+      .trim();
+    if (next === text) break;
+    text = next;
+  }
+  return text.length >= 2 ? text : q.trim();
+}
+
 const LEAD: Record<Exclude<GuidedKind, "vendre">, (q: string) => string> = {
   acheter: (q) => `Je cherche à acheter ${q}`,
   trouver: (q) => `Je cherche ${q}`,
@@ -83,7 +100,7 @@ export function guidedAskText(input: GuidedAskInput): string {
   if (input.free) return freeTextIsNeed(q) ? LEAD.trouver(q) : q;
   const city = String(input.city ?? "").trim();
   const budget = guidedBudget(input.budget);
-  let text = input.kind === "trouver" && ALREADY_PHRASED.test(q) ? q : LEAD[input.kind](q);
+  let text = input.kind === "trouver" && ALREADY_PHRASED.test(q) ? q : LEAD[input.kind](bareNeed(q));
   if (city && !text.toLowerCase().includes(city.toLowerCase())) text += ` à ${city}`;
   if (budget && input.kind !== "opportunite") text += `, budget maximum ${fcfa(budget)}`;
   return text;
@@ -115,6 +132,11 @@ export function queueGuidedAsk(input: GuidedAskInput, store: Store | null = safe
   try { store?.setItem(KEY, JSON.stringify(ask)); } catch { /* stockage indisponible : l'évènement suffit si le Chat est monté */ }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(GUIDED_ASK_EVENT, { detail: ask }));
   return ask;
+}
+
+/** Remet une demande déjà lue en attente, le temps de se connecter. */
+export function restoreGuidedAsk(ask: GuidedAsk, store: Store | null = safeStore(), now = Date.now()): void {
+  try { store?.setItem(KEY, JSON.stringify({ ...ask, ts: now })); } catch { /* stockage indisponible */ }
 }
 
 /** Lit la demande en attente sans la retirer (une demande trop ancienne est ignorée). */
@@ -154,6 +176,12 @@ const NEXUS_KIND: Record<string, GuidedKind> = {
   prestation: "prestation", project: "prestation",
 };
 
+/** Un visiteur voit les résultats sans compte ; seule la vente demande de se connecter d'abord. */
+export function guidedEntryPath(kind: GuidedKind | null, loggedIn: boolean): string {
+  const chat = guidedChatPath();
+  return !loggedIn && kind === "vendre" ? buildWaouhAuthRedirect(chat, "/app/auth") : chat;
+}
+
 /** Type de demande déduit d'un ancien lien ou d'un nom de parcours (`acheter`, `vendre`, `demander`…). */
 export function guidedKindFrom(kind: string | null | undefined, mode?: string | null): GuidedKind {
   const key = String(kind || "").toLowerCase();
@@ -179,10 +207,9 @@ type Nav = (path: string, opts?: { replace?: boolean }) => void;
 
 /**
  * Point d'entrée unique des parcours guidés : la demande est déposée pour le Chat, puis le Chat
- * s'ouvre (un visiteur passe d'abord par la connexion et revient au Chat). Aucun autre écran.
+ * s'ouvre. Un visiteur y voit les résultats ; il ne se connecte que pour agir ou vendre.
  */
 export function openGuidedChat(navigate: Nav, input: GuidedAskInput | null, loggedIn: boolean, opts: { replace?: boolean } = {}): void {
   if (input) queueGuidedAsk(input);
-  const chat = guidedChatPath();
-  navigate(loggedIn || !input ? chat : buildWaouhAuthRedirect(chat, "/app/auth"), opts);
+  navigate(guidedEntryPath(input?.kind ?? null, loggedIn), opts);
 }

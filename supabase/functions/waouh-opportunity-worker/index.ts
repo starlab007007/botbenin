@@ -9,6 +9,8 @@ import { notifyRoomDeliveryDelay, notifyRoomSilence, reachRoomOwner, relayRoomGu
 import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import {missionCriteria,missionMatches,opportunityWatchOnly,opportunityWatchPlan,missionContactMessage} from '../_shared/waouh-mission-domain.ts';
 import {avatarAccountPaused} from "../_shared/waouh-automatic-mission.ts";
+import { keepsWatching, recommendationsOnly } from "../_shared/waouh-bot-watch.ts";
+import { INTERNAL_SOURCES, askPriceMessage, catalogSellerAccount, ownerApprovalSummary, withoutOwnListings } from "../_shared/waouh-bot-contact.ts";
 import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { autonomyWindowOpen,autonomyContactAllowed,normalizeAvatarAutonomy } from "../_shared/waouh-avatar-autonomy-settings.ts";
 import { CENTRAL_WAHA_SESSION } from "../_shared/waouh-central-whatsapp.ts";
@@ -126,7 +128,7 @@ async function resolvePack(sb: SupabaseClient, signal: any) {
   const sourceKey = String(signal.source_key ?? "unknown");
   const internal =
     (fabricId.startsWith("article:") || fabricId.startsWith("buyer:") || fabricId.startsWith("catalog:")) &&
-    ["waouh_app","whatsapp","partner"].includes(sourceKey);
+    INTERNAL_SOURCES.includes(sourceKey);
   const channels: ChannelCandidate[] = [];
   let entityId: string | null = null;
   let externalSignal: any = null;
@@ -554,7 +556,7 @@ async function openCanonicalInternalDeal(
   if (!response.ok || body?.error) {
     return {
       contacted: false,
-      reason: String(body?.error || `buyer_interest_${response.status}`),
+      reason: body?.code === "price_missing" ? "price_missing" : String(body?.error || `buyer_interest_${response.status}`),
     };
   }
   if (body?.skipped === "self") {
@@ -641,17 +643,25 @@ async function contactInternal(
   // BUY/ASK + article/catalogue WAOUH : one canonical writer. A catalog item is
   // first promoted to an article by waouh-buyer-interest, then the authoritative
   // thread_id/negotiation is returned and attached to the same Journey.
+  let priceMissing = false;
   if ((articleId || catalogId) && mandate.mode !== "sell") {
-    return await openCanonicalInternalDeal(sb, mandate, signal, journey, {
+    const opened = await openCanonicalInternalDeal(sb, mandate, signal, journey, {
       articleId: articleId ? String(articleId) : null,
       catalogId: catalogId ? String(catalogId) : null,
     });
+    // Sans prix, aucune négociation ne peut s'ouvrir : Bot demande d'abord le prix au vendeur.
+    if (opened.contacted || opened.reason !== "price_missing") return opened;
+    priceMissing = true;
   }
 
-  if (mandate.allow_blind_message === false) return { contacted: false, reason: "mediation_not_allowed" };
-  const recipient = await resolveInternalRecipient(sb, signal);
+  const recipient = await resolveInternalRecipient(sb, signal) ??
+    (priceMissing && catalogId ? await catalogSellerAccount(sb, String(catalogId)) : null);
   if (!recipient?.auth_user_id || recipient.auth_user_id === mandate.owner_id) {
-    return { contacted: false, reason: "internal_recipient_missing" };
+    return { contacted: false, reason: priceMissing ? "price_missing" : "internal_recipient_missing" };
+  }
+  // La mise en relation exige le droit du mandat ou l'accord donné pour cette piste précise.
+  if (mandate.allow_blind_message === false && !journey.metadata?.contact_approved) {
+    return { contacted: false, reason: priceMissing ? "price_unknown_approval" : "mediation_not_allowed" };
   }
   const ref = `autonomy:waouh:${mandate.id}:${signal.fabric_id}`;
   const { data: already } = await sb.from("waouh_conversation_bus_events")
@@ -659,7 +669,7 @@ async function contactInternal(
   if (already) return { contacted: false, reason: "already_contacted" };
 
   if (!await claimAvatarContact(sb, mandate, journey, await internalContactEndpoint(recipient))) return { contacted: false, reason: "person_contact_cooldown" };
-  const message = missionContactMessage(mandate,signal.subject||mandate.goal)??(mandate.mode === "sell"
+  const message = priceMissing ? askPriceMessage(signal.subject || mandate.goal) : missionContactMessage(mandate,signal.subject||mandate.goal)??(mandate.mode === "sell"
     ? `WAOUH accompagne un vendeur dont l’offre correspond à votre besoin « ${signal.subject || mandate.goal} ». Acceptez-vous que WAOUH poursuive cette mise en relation ?`
     : `WAOUH accompagne un acheteur intéressé par « ${signal.subject || mandate.goal} ». Acceptez-vous que WAOUH poursuive cette mise en relation ?`);
 
@@ -824,7 +834,7 @@ async function queueNativeOpportunityMessage(
 
   const secret = await telRuntimeSecret("internal_secret").catch(() => "");
   if (secret) {
-    const dispatchFn = Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-e2e-test";
+    const dispatchFn = Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-tel-dispatch";
     const dispatch = fetch(`${SUPABASE_URL}/functions/v1/${dispatchFn}`, {
       method: "POST",
       headers: {
@@ -1516,11 +1526,14 @@ Deno.serve(async (req) => {
           .sort((a: any,b: any) => Number(b.scores.total_score) - Number(a.scores.total_score))
           .slice(0, Math.max(Number(mandate.max_contacts || 3) * 4, 12));
       } else {
+        // Le score total juge si Bot peut CONTACTER. Pour une simple recommandation, on montre
+        // les mêmes fiches pertinentes que la recherche du chat.
         ranked = ranked
-          .filter((row: any) => (opportunityWatchOnly(mandate.metadata)?Number(row.scores?.relevance_score||0)>=18:Number(row.scores?.total_score || 0) >= Number(intent.min_match_score || 75)))
+          .filter((row: any) => (opportunityWatchOnly(mandate.metadata)||recommendationsOnly(mandate)?Number(row.scores?.relevance_score||0)>=18:Number(row.scores?.total_score || 0) >= Number(intent.min_match_score || 75)))
           .slice(0, Math.max(Number(mandate.max_contacts || 3) * 4, 12));
       }
       ranked = ranked.filter((signal: any) => opportunityWatchOnly(mandate.metadata)||withinMandateBudget(mandate, signal));
+      ranked = await withoutOwnListings(sb, String(mandate.owner_id), ranked);
       if(mandate.metadata?.automatic_follow||mandate.metadata?.mission_context)ranked=rankOfferChoices(ranked.map(row=>({...row,fabric_id:row.fabric_id??row.id})),{query:mandate.goal,city:mandate.city,budget:mandate.budget_max,mode:mandate.mode,priority:mandate.metadata?.comparison_priority,...(mandate.metadata?.mission_context?missionCriteria(mandate.metadata.mission_context):{})}).slice(0,4);
       result.matches += ranked.length;
       if(opportunityWatchOnly(mandate.metadata)){
@@ -1535,6 +1548,16 @@ Deno.serve(async (req) => {
         continue;
       }
       await finishLegacySearch(sb, mandate, ranked);
+      if (keepsWatching(mandate, ranked.length)) {
+        const nextAt = new Date(Date.now() + Math.max(30, Number(intent.scan_interval_minutes || 60)) * 60_000).toISOString();
+        const { error: watchScanError } = await sb.from("waouh_persistent_intents")
+          .update({ last_scan_at: new Date().toISOString(), next_scan_at: nextAt, last_result_count: 0, last_actionable_count: 0 }).eq("id", intent.id);
+        if (watchScanError) throw watchScanError;
+        const { error: watchRunError } = await sb.from("waouh_avatar_mandates")
+          .update({ last_run_at: new Date().toISOString(), next_run_at: nextAt }).eq("id", mandate.id).eq("status", "active");
+        if (watchRunError) throw watchRunError;
+        continue;
+      }
       if (mandate.metadata?.completion_goal === "recommendations") continue;
 
       let contactedThisRun = 0;
@@ -1597,6 +1620,11 @@ Deno.serve(async (req) => {
           result.skipped++;
           if (contactResult.reason === "email_approval_required") {
             await requestAvatarApproval(sb,mandate,journey,"send_message",`email-contact:${journey.id}`,"Autoriser cet e-mail de prise de contact avec un lien de réponse invité ?");
+            continue;
+          }
+          const approvalSummary = ownerApprovalSummary(contactResult.reason, signal.subject || mandate.goal, mandate.mode);
+          if (approvalSummary) {
+            await requestAvatarApproval(sb, mandate, journey, "send_message", `contact:${journey.id}`, approvalSummary);
             continue;
           }
           await sb.from("waouh_opportunity_journeys").update({ last_action: contactResult.reason || "channel_unavailable", next_action: "Vérifier le canal ou choisir une autre piste", last_message: "Le contact n’a pas encore été envoyé. Une autre voie de contact est nécessaire." }).eq("id", journey.id);

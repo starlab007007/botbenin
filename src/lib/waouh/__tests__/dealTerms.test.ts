@@ -7,6 +7,8 @@ describe('dealTerms',()=>{
   expect(termLabel('cle_inconnue')).toBe('Condition');
   expect(termValue('delivery_mode','delivery')).toBe('Livraison par un livreur');
   expect(termValue('delivery_mode','pickup')).toBe('Retrait en main propre');
+  expect(termValue('amount',145000)).toMatch(/^145\s000 F$/u);
+  expect(termValue('amount','à convenir')).toBe('à convenir');
   expect(termValue('delivery_fee',1500)).toMatch(/^1\s?500 F$/u);
  });
 });

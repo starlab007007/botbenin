@@ -1,5 +1,6 @@
 import { WaouhExternalExchangeDisclosure } from '@/components/waouh/WaouhExternalExchange';
 import { WaouhCityField } from "@/components/waouh/WaouhCityField";
+import { interestRoomPath } from "@/lib/waouh/interestNavigation";
 import { openCommerceDiscussion } from "@/lib/waouh/discussionNavigation";
 import { WaouhEssentialOffers } from "@/components/waouh/WaouhEssentialOffers";
 import { uniqueOffers, journeyNextLabel, offerKind, offerPrimaryNeedsPrice } from "@/lib/waouh/essentialOffers";
@@ -166,7 +167,7 @@ export default function WaouhAvatarCommercePage() {
   const [allowBusiness, setAllowBusiness] = useState(false);
   const [allowMediation, setAllowMediation] = useState(true);
   const [completionGoal, setCompletionGoal] = useState<"transaction" | "agreement" | "recommendations">("agreement");
-  const [durationHours, setDurationHours] = useState(72);
+  const [durationHours, setDurationHours] = useState(168);
   const [quantity, setQuantity] = useState(1);
   const [deliveryTerms, setDeliveryTerms] = useState("");
   const [acceptanceTerms, setAcceptanceTerms] = useState("");
@@ -379,8 +380,8 @@ export default function WaouhAvatarCommercePage() {
   };
 
   const continueWith = async (item: NexusDiscoveryResult, initialOffer?: number) => {
-    // Vendeur WAOUH : parcours de négociation historique plus bas ; sinon Deal Room (propriétaire hors WAOUH).
-    if(mode!=='vendre'&&!canonicalDealCandidate(item)){navigate('/app/chat?'+new URLSearchParams({fabric_id:item.fabric_id,...(initialOffer?{offer:String(initialOffer)}:{})}));return;}
+    // « Je le veux » ouvre la Deal Room guidée. Un prix saisi à l'avance pour un vendeur WAOUH suit la négociation plus bas.
+    if (mode !== "vendre" && (!initialOffer || !canonicalDealCandidate(item))) { navigate(interestRoomPath(item.fabric_id)); return; }
 
     setWorkingId(item.fabric_id);
     try {
@@ -552,7 +553,7 @@ export default function WaouhAvatarCommercePage() {
             <div className="min-w-0 flex-1">
               <div className="text-sm font-black text-slate-950">Mission automatique</div>
               <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-500">
-                Bot cherche pendant 72 h, dans vos limites.
+                Bot cherche pendant 7 jours, dans vos limites.
               </p>
             </div>
           </div>
@@ -782,7 +783,7 @@ export default function WaouhAvatarCommercePage() {
         )}
 
         <WaouhEssentialOffers results={results} city={city} renderActions={item => <>
-          {canonicalDealCandidate(item) ? <Button className="we-primary w-full" disabled={workingId === item.fabric_id} onClick={() => { if (!offerPrimaryNeedsPrice(item)) { void continueWith(item); } else { setOfferItem(item); const displayed = item.price_min ?? item.price_max; setOfferAmount(displayed != null ? String(Math.round(displayed)) : ''); } }}><Handshake className="mr-2 h-4 w-4" />{mode === 'vendre' ? 'Proposer mon offre' : offerKind(item) === 'announcement' ? 'Répondre à l’annonce' : offerKind(item) === 'service' ? 'Demander cette prestation' : 'Je le veux'}</Button> : <WaouhNexusContactSheet compact purpose={offerKind(item)} fabricId={item.fabric_id} title={item.subject || 'Offre'} sourceUrl={item.source_url} contactabilityLevel={item.contact_policy.level} mode={mode === 'vendre' ? 'sell' : mode === 'demander' ? 'ask' : 'buy'} />}
+          {canonicalDealCandidate(item) ? <Button className="we-primary w-full" disabled={workingId === item.fabric_id} onClick={() => { if (mode !== 'vendre' || !offerPrimaryNeedsPrice(item)) { void continueWith(item); } else { setOfferItem(item); const displayed = item.price_min ?? item.price_max; setOfferAmount(displayed != null ? String(Math.round(displayed)) : ''); } }}><Handshake className="mr-2 h-4 w-4" />{mode === 'vendre' ? 'Proposer mon offre' : offerKind(item) === 'announcement' ? 'Répondre à l’annonce' : offerKind(item) === 'service' ? 'Demander cette prestation' : 'Je le veux'}</Button> : <WaouhNexusContactSheet compact purpose={offerKind(item)} fabricId={item.fabric_id} title={item.subject || 'Offre'} sourceUrl={item.source_url} contactabilityLevel={item.contact_policy.level} mode={mode === 'vendre' ? 'sell' : mode === 'demander' ? 'ask' : 'buy'} />}
           <details><summary>Autres actions</summary><WaouhDelegateButton result={item} mode={mode === 'vendre' ? 'sell' : mode === 'demander' ? 'ask' : 'buy'} articleId={mode === 'vendre' ? selectedArticle || undefined : undefined} />{offerKind(item) !== 'announcement' && <Button variant="outline" className="w-full" onClick={() => { setOfferItem(item); const displayed = item.price_min ?? item.price_max; setOfferAmount(displayed != null ? String(Math.round(displayed)) : ''); }}>Proposer un prix</Button>}</details>
         </>} />
         </>}

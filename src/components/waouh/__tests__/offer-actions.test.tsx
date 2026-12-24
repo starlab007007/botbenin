@@ -3,9 +3,6 @@ import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const interest = vi.hoisted(() => ({ open: vi.fn(async (_item, navigate) => navigate('/app/chat')) }));
-vi.mock('@/lib/waouh/interestNavigation', () => ({ openInterestedDiscussion: interest.open }));
-
 const legacy = vi.hoisted(() => ({ open: vi.fn(async () => ({ thread_id: 't1' })) }));
 vi.mock('@/lib/waouh/legacyInterest', async (orig) => ({ ...(await orig() as object), openLegacyInterest: legacy.open }));
 vi.mock('@/components/waouh/bot/BotLiveAvatar', () => ({ BotLiveAvatar: () => <span>Avatar</span> }));
@@ -17,7 +14,7 @@ import { WaouhBotBanner, WaouhOfferActions, offerDealRoomPath, offerPrimaryLabel
 
 const offer = (id: string, price: number | null = 50000) => ({ fabric_id: id, subject: 'S25', city: 'Abomey-Calavi', price_min: price, price_max: price } as never);
 let host: HTMLDivElement, root: Root;
-beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; interest.open.mockClear(); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 function Where() { const l = useLocation(); return <p data-testid="where">{l.pathname + l.search}</p>; }
 const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === text)!;
@@ -28,8 +25,8 @@ it('names the main action after the kind of search', () => {
   expect(offerPrimaryLabel('opportunity')).toBe('Postuler dans WAOUH');
 });
 
-it('opens the existing Deal Room with the price proposal, or the application process for opportunities', () => {
-  expect(offerDealRoomPath(offer('article:a'), 'purchase')).toBe('/app/chat?fabric_id=article%3Aa&offer=50000');
+it('opens the guided Deal Room whatever the displayed price, or the application process for opportunities', () => {
+  expect(offerDealRoomPath(offer('article:a'), 'purchase')).toBe('/app/chat?fabric_id=article%3Aa&unified=1');
   expect(offerDealRoomPath(offer('article:b', null), 'purchase')).toBe('/app/chat?fabric_id=article%3Ab&unified=1');
   expect(offerDealRoomPath(offer('article:c'), 'opportunity')).toBe('/app/chat?fabric_id=article%3Ac&unified=1&kind=opportunity');
 });
@@ -43,8 +40,7 @@ it('“Intéressé” goes to the Deal Room, “Confier à Bot” keeps the othe
   expect(button('Confier à Bot').dataset.alternates).toBe('article:b,article:c');
   await act(async () => button('Détails').click()); expect(details).toHaveBeenCalledTimes(1);
   await act(async () => button('Intéressé').click());
-  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat');
-  expect(interest.open).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat?fabric_id=article%3Aa&unified=1');
 });
 
 it('asks to sign in instead of opening the Deal Room when signed out', async () => {
@@ -54,7 +50,7 @@ it('asks to sign in instead of opening the Deal Room when signed out', async () 
     <Route path="/app/chat" element={<Where />} />
   </Routes></MemoryRouter>));
   await act(async () => button('Intéressé').click());
-  expect(auth).toHaveBeenCalledWith('/app/chat?fabric_id=article%3Aa&offer=50000');
+  expect(auth).toHaveBeenCalledWith('/app/chat?fabric_id=article%3Aa&unified=1');
   expect(host.querySelector('[data-testid=where]')).toBeNull();
 });
 
@@ -106,8 +102,7 @@ it('“Intéressé” opens the unified room inside the existing chat tab', asyn
   </Routes></MemoryRouter>));
   await act(async () => button('Intéressé').click());
   expect(legacy.open).not.toHaveBeenCalled();
-  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat');
-  expect(interest.open).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[data-testid=where]')?.textContent).toBe('/app/chat?fabric_id=article%3Am&unified=1');
 });
 
 it('an opportunity keeps its application process in the Deal Room', async () => {

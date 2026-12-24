@@ -30,7 +30,7 @@ export default function WaouhDealRoomGuestPage(){
   if(action==='refresh'){void load();return;}
   if(['payment_report','payment_receive','complete'].includes(action)&&a){void act(action,{version:a.version});return;}
  };
- const header=<header className="mb-4"><p className="text-xs font-semibold text-cyan-700">WAOUH · Échange sécurisé</p><h1 className="mt-1 text-xl font-bold">Répondez sans installer l’application</h1><p className="mt-1 text-xs text-slate-600">Un client s’intéresse à votre offre. Échangez, proposez votre prix et confirmez l’accord ici.</p></header>;
+ const header=<header className="wr-intro mb-4"><p className="text-xs font-semibold text-cyan-700">WAOUH · Échange sécurisé</p><h1 className="mt-1 text-xl font-bold">Répondez sans installer l’application</h1><p className="mt-1 text-xs text-slate-600">Un client s’intéresse à votre offre. Échangez, proposez votre prix et confirmez l’accord ici.</p></header>;
  if(!isGuestToken(token))return <main className="wr mx-auto max-w-xl p-3">{header}<p role="alert" className="wr-error">Lien incomplet. Répondez au message reçu pour obtenir un nouveau lien.</p></main>;
  if(stopped)return <main className="wr mx-auto max-w-xl p-3">{header}<p role="status" className="wr-notice">C’est noté : vous ne serez plus contacté pour cette demande.</p></main>;
  return <main className="wr mx-auto max-w-xl p-3">{header}

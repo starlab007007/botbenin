@@ -129,6 +129,8 @@ export interface Activity {
   displayName: string | null;
   /** Vendeur : offres reçues en attente de sa décision. */
   offersToAnswer: Array<ThreadRef & { title: string }>;
+  /** Deal Rooms où l'autre personne attend une réponse ou une confirmation. */
+  roomsToAnswer?: Array<{ roomId: string; title: string }>;
   /** Acheteur : offres à un vendeur WAOUH sans réponse (heures depuis la dernière activité). */
   waitingOnSeller: Array<ThreadRef & { title: string; hours: number }>;
   /** Vendeurs externes : offres transmises par l'avatar. */
@@ -151,7 +153,7 @@ export interface Activity {
 }
 
 export const emptyActivity = (displayName: string | null = null): Activity => ({
-  displayName, offersToAnswer: [], waitingOnSeller: [], transmitted: [], watching: [], dealsInProgress: [], completedRecent: 0,
+  displayName, offersToAnswer: [], roomsToAnswer: [], waitingOnSeller: [], transmitted: [], watching: [], dealsInProgress: [], completedRecent: 0,
   searches: 0, missions: 0, missionGoals: [], contacted: 0, negotiationsOpen: 0,
 });
 
@@ -171,10 +173,11 @@ export interface MissionBoard {
 export function boardFromActivity(a: Activity): MissionBoard {
   const reachable = a.watching.filter((w) => w.reachable).length;
   const nudges = a.transmitted.filter((t) => t.nudgeDue).length;
+  const rooms = a.roomsToAnswer?.length ?? 0;
   return {
     searches: a.searches, missions: a.missions, contacted: Math.max(a.contacted, a.transmitted.length),
     negotiations: a.negotiationsOpen, watching: a.watching.length, deals: a.dealsInProgress.length,
-    toAnswer: a.offersToAnswer.length, needsYou: a.offersToAnswer.length + nudges + reachable,
+    toAnswer: a.offersToAnswer.length + rooms, needsYou: a.offersToAnswer.length + rooms + nudges + reachable,
   };
 }
 
@@ -188,6 +191,8 @@ export interface BriefingAction {
   negotiation_id?: string | null;
   /** Rôle de l'utilisateur dans le fil (ouvrir la bonne fenêtre : acheteur ou vendeur). */
   role?: "buyer" | "seller";
+  /** Deal Room à ouvrir (bouton « ouvrir-salon »). */
+  route?: string;
   /** Titre de l'annonce, pour la fenêtre qui s'ouvre. */
   title?: string;
 }
@@ -232,7 +237,7 @@ export function activityDigest(a: Activity): string {
   return [
     part("a", a.offersToAnswer), part("w", a.waitingOnSeller), part("t", a.transmitted, (i) => (i.nudgeDue ? "!" : "")),
     part("v", a.watching, (i) => (i.reachable ? "+" : "")), part("d", a.dealsInProgress, (i) => `@${i.status}`), `c:${a.completedRecent}`,
-    `s:${a.searches}/${a.missions}/${a.contacted}/${a.negotiationsOpen}`,
+    `s:${a.searches}/${a.missions}/${a.contacted}/${a.negotiationsOpen}`, ...(a.roomsToAnswer?.length ? [`r:${a.roomsToAnswer.map((r) => r.roomId).sort().join(",")}`] : []),
   ].join("|");
 }
 
@@ -242,7 +247,8 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
   const name = firstName(a.displayName);
   const nudge = a.transmitted.filter((t) => t.nudgeDue);
   const reachable = a.watching.filter((w) => w.reachable);
-  const total = a.offersToAnswer.length + a.waitingOnSeller.length + a.transmitted.length + a.watching.length + a.dealsInProgress.length + a.negotiationsOpen + a.searches + a.missions;
+  const rooms = a.roomsToAnswer ?? [];
+  const total = rooms.length + a.offersToAnswer.length + a.waitingOnSeller.length + a.transmitted.length + a.watching.length + a.dealsInProgress.length + a.negotiationsOpen + a.searches + a.missions;
 
   // --- Phrase 1 : accueil / cadrage
   const s1 = kind === "first"
@@ -255,6 +261,7 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
 
   // --- Phrase 2 : le point (les faits les plus utiles d'abord, 3 au plus)
   const facts: string[] = [];
+  if (rooms.length) facts.push(plural(rooms.length, "échange attend votre réponse", "échanges attendent votre réponse"));
   if (a.offersToAnswer.length) facts.push(plural(a.offersToAnswer.length, "offre à traiter", "offres à traiter"));
   if (nudge.length) facts.push(`${plural(nudge.length, "offre sans réponse", "offres sans réponse")} depuis plus de 24 h`);
   if (reachable.length) facts.push(plural(reachable.length, "vendeur devenu joignable", "vendeurs devenus joignables"));
@@ -276,6 +283,7 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
   if (kind === "first") s3 = "Dites « Je cherche… » ou « Je vends… », et je m'occupe du reste ; vous réglez mes points quand vous voulez.";
   else if (nudge.length) s3 = `Prochaine étape : relancer le vendeur de « ${shortName(nudge[0].title)} », d'un tap.`;
   else if (reachable.length) s3 = `Prochaine étape : envoyer votre offre pour « ${shortName(reachable[0].title)} », une voie vient de s'ouvrir.`;
+  else if (rooms.length) s3 = `Prochaine étape : répondre pour « ${shortName(rooms[0].title)} ».`;
   else if (a.offersToAnswer.length) s3 = "Prochaine étape : répondre aux offres reçues, je vous suggère un prix.";
   else if (a.missionGoals.length && !a.dealsInProgress.length) s3 = `Objectif en cours : « ${shortName(a.missionGoals[0], 44)} », je continue.`;
   else if (a.dealsInProgress.length) s3 = `Je suis « ${shortName(a.dealsInProgress[0].title)} » et je vous préviens à chaque étape.`;
@@ -286,6 +294,7 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
   // --- Sections de la carte
   const sections: BriefingSection[] = [];
   const doing: BriefingItem[] = [
+    ...rooms.slice(0, 2).map((r): BriefingItem => ({ label: shortName(r.title), detail: "Votre réponse est attendue", tone: "warn" })),
     ...a.transmitted.slice(0, 2).map((t): BriefingItem => ({ label: shortName(t.title), detail: `Offre transmise · il y a ${hoursLabel(t.hours)}`, tone: t.nudgeDue ? "warn" : "info" })),
     ...a.waitingOnSeller.slice(0, 2).map((t): BriefingItem => ({ label: shortName(t.title), detail: `Offre en attente · il y a ${hoursLabel(t.hours)}`, tone: "info" })),
     ...a.dealsInProgress.slice(0, 2).map((d): BriefingItem => ({ label: shortName(d.title), detail: d.role === "seller" ? "Commande à préparer" : "Commande en cours", tone: "ok" })),
@@ -314,6 +323,7 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
 
   // --- Boutons (3 au plus, le plus utile d'abord)
   const actions: BriefingAction[] = [];
+  if (rooms[0]) actions.push({ id: `ouvrir-salon:${rooms[0].roomId}`, label: "Ouvrir la demande", title: shortName(rooms[0].title, 60), route: `/app/chat?room_id=${rooms[0].roomId}` });
   const ref = (r: ThreadRef & { title: string; role?: "buyer" | "seller" }) => ({
     article_id: r.articleId, thread_id: r.threadId, negotiation_id: r.negotiationId, role: r.role ?? ("buyer" as const), title: shortName(r.title, 60),
   });
@@ -334,7 +344,7 @@ export function composeBriefing(input: { activity: Activity; kind: BriefingKind;
     actions: actions.slice(0, 3),
     tip,
     digest: activityDigest(a),
-    hasActionable: nudge.length > 0 || reachable.length > 0 || a.offersToAnswer.length > 0,
+    hasActionable: rooms.length > 0 || nudge.length > 0 || reachable.length > 0 || a.offersToAnswer.length > 0,
     generatedAt: now.toISOString(),
   };
 }

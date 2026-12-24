@@ -81,7 +81,7 @@ class _LiveAvatarCommerceScreenState extends State<LiveAvatarCommerceScreen> {
   bool _allowMediation = true;
   bool _newMission = false;
   String _completionGoal = 'agreement';
-  int _durationHours = 72;
+  int _durationHours = 168;
   int _quantity = 1;
   String _deliveryTerms = '';
   String _acceptanceTerms = '';

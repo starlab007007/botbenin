@@ -202,12 +202,7 @@ export function WaouhNexusDashboard({ onAsk, onActivity }: { onAsk?: (prompt: st
     const key = `interest:${item.article_id ?? item.catalog_id}`;
     setBusy(key);
     try {
-      await openInterestedDiscussion({
-        fabric_id: item.article_id ? `article:${item.article_id}` : `catalog:${item.catalog_id}`,
-        source_key: 'nexus', subject: item.title, raw_text: '',
-        price_min: item.price ?? null, price_max: null, city: item.city ?? null,
-        evidence: { photos: item.photos ?? [] },
-      }, navigate);
+      await openInterestedDiscussion({ fabric_id: item.article_id ? `article:${item.article_id}` : `catalog:${item.catalog_id}` }, navigate);
     } catch (error) {
       toast({ title: "Contact impossible", description: err(error), variant: "destructive" });
     } finally {

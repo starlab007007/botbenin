@@ -357,7 +357,7 @@ Deno.serve(async (req) => {
       const url = Deno.env.get("SUPABASE_URL");
       const internalSecret = await telRuntimeSecret("internal_secret");
       if (url && internalSecret) {
-        const next = fetch(`${url}/functions/v1/${Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-e2e-test"}`, {
+        const next = fetch(`${url}/functions/v1/${Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-tel-dispatch"}`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${internalSecret}`,

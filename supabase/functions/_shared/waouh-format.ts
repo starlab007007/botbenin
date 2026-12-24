@@ -168,7 +168,7 @@ export function buildBuyerMatchText(opts: {
   return (
     `${waouhHeader("🎯 Annonce trouvée")}\n\n` +
     `📦 *${title}*\n` +
-    `💰 *Prix* : ${fmtFCFA(askPrice)}${distLine}${cityLine}\n\n` +
+    `💰 *Prix* : ${askPrice > 0 ? fmtFCFA(askPrice) : "à demander"}${distLine}${cityLine}\n\n` +
     `Répondez *OUI* pour être mis en relation, *NON* pour ignorer, ou écrivez *Je propose ${fmtFCFA(counter)}* pour négocier.\n\n` +
     `${waouhFooter()}`
   );

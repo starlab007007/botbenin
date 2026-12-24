@@ -163,6 +163,13 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
       await _openSellForm();
       return true;
     }
+    if (command.startsWith('ouvrir-salon:')) {
+      final roomId = command.substring('ouvrir-salon:'.length);
+      if (RegExp(r'^[0-9a-f-]{36}$').hasMatch(roomId) && mounted) {
+        context.go(Uri(path: '/app/chat', queryParameters: {'room_id': roomId}).toString());
+      }
+      return true;
+    }
     if (command.startsWith('ouvrir-deal:')) {
       final rest = payload.trim().substring('ouvrir-deal:'.length);
       final query = rest.indexOf('?');
@@ -325,7 +332,8 @@ class _LiveMainChatScreenState extends State<LiveMainChatScreen> {
     // Existing thread actions and explicit offers retain their historical path.
     final fabric = interested && files.isEmpty && liveText(meta['thread_id']).isEmpty
         && meta['offer_price'] == null && meta['initial_offer_amount'] == null
-        ? liveRoomFabric(meta) : null;
+        ? liveRoomFabric(meta) ?? liveTypedInterestFabric(text, liveLatestResultRows(_searchFeed.value))
+        : null;
     if (fabric != null) {
       _interestInFlight = true;
       try {

@@ -1,3 +1,4 @@
+import { keepsWatching } from './waouh-bot-watch.ts';
 import {modulePolicyAllowed} from './waouh-module-policy.ts';
 import {avatarAccountPaused} from "./waouh-automatic-mission.ts";
 import { autonomyWindowOpen } from "./waouh-avatar-autonomy-settings.ts";
@@ -204,6 +205,13 @@ export async function reconcileAvatarApprovals(sb: any, limit = 20, approvalId?:
           }).eq('id', journey.id);
           await avatarNotice(sb, journey.owner_id, `legacy-approved:${approval.id}`, 'Votre mise en relation acceptée est disponible dans la Deal Room.', { ...journey, thread_id: result.threadId });
           outcome = 'thread_opened';
+        } else if (journey.mode !== 'sell' && String(journey.fabric_id ?? '').startsWith('catalog:')) {
+          // Annonce sans prix : le vendeur est d'accord, Bot réessaie d'ouvrir la discussion à chaque passage.
+          await avatarNotice(sb, journey.owner_id, `seller-price-awaited:${approval.id}`, 'Le vendeur accepte la mise en relation. La discussion s’ouvrira dès qu’il aura indiqué son prix.', journey);
+          await sb.from('waouh_opportunity_journeys').update({ stage: 'contact_ready', last_action: 'seller_price_awaited',
+            last_message: 'Vendeur d’accord. En attente de son prix.', next_best_action: 'CONTACT_NOW',
+          }).eq('id', journey.id);
+          outcome = 'seller_price_awaited';
         } else {
           await avatarNotice(sb, journey.owner_id, `legacy-article-required:${approval.id}`, 'Votre mise en relation est acceptée. Sélectionnez l’article à proposer pour ouvrir la Deal Room.', journey);
           await sb.from('waouh_opportunity_journeys').update({ stage: 'contact_ready', last_action: 'article_selection_required',
@@ -232,6 +240,18 @@ export async function reconcileAvatarApprovals(sb: any, limit = 20, approvalId?:
 
 export async function finishLegacySearch(sb: any, mandate: any, results: any[]) {
   const missionId = mandate.metadata?.legacy_mission_id;
+  if (keepsWatching(mandate, results.length)) {
+    // Rien pour l'instant : la recherche reste ouverte et repart au prochain passage. Un seul message.
+    if (missionId) {
+      await sb.from('waouh_agent_outbox').update({ status: 'delivered', delivered_at: new Date().toISOString(), last_error: null })
+        .eq('mission_id', missionId).in('event_type', ['mission.created', 'mission.run_requested']);
+    }
+    const until = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Africa/Porto-Novo' }).format(new Date(mandate.expires_at));
+    await avatarNotice(sb, mandate.owner_id, `search-watching:${mandate.id}`,
+      `Rien ne correspond encore à « ${String(mandate.goal ?? '').slice(0, 80)} ». Je continue jusqu’au ${until} et je vous préviens dès qu’une piste arrive.`,
+      { mandate_id: mandate.id, ...(missionId ? { mission_id: missionId } : {}) });
+    return;
+  }
   if (!missionId) {
     if (mandate.metadata?.completion_goal === 'recommendations') {
       const { error } = await sb.from('waouh_avatar_mandates').update({ status: 'completed', metadata: {
@@ -264,10 +284,15 @@ export async function finishLegacySearch(sb: any, mandate: any, results: any[]) 
 
 export async function advanceAvatarLifecycle(sb: any, limit = 20, journeyId?: string) {
   const approvals = await reconcileAvatarApprovals(sb, limit);
-  let query = sb.from('waouh_opportunity_journeys').select('*,waouh_avatar_mandates(*)')
+  let query = sb.from('waouh_opportunity_journeys').select('*,waouh_avatar_mandates!waouh_opportunity_journeys_mandate_id_fkey(*)')
     .not('mandate_id', 'is', null).in('stage', ['negotiating', 'agreed', 'executing']);
   if (journeyId) query = query.eq('id', journeyId);
-  const { data: journeys } = await query.order('last_activity_at').limit(limit);
+  const { data: journeys, error: journeysError } = await query.order('last_activity_at').limit(limit);
+  // Une lecture en échec ne doit jamais passer pour « rien à reprendre » : elle est signalée, sans arrêter les autres tâches.
+  if (journeysError) {
+    console.error('[avatar-lifecycle] load failed', journeysError.code, journeysError.message);
+    return { approvals, advanced: 0, load_failed: true };
+  }
   let advanced = 0;
   for (const j of journeys ?? []) {
     if(!await modulePolicyAllowed(sb,['avatar','missions','nexus'],j.owner_id,true))continue;

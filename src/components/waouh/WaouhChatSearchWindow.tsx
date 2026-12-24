@@ -206,7 +206,8 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
         </header>
 
         <div ref={scroller} className="wsl-body">
-          <div hidden={revealed && !!search?.results.length}><WaouhReasoningFeed steps={feed.shown} running={running} pending={feed.pending} summary={revealed ? outcome?.summary ?? null : null} onSkip={feed.skip} /></div>
+          {/* Sans résultat, des compteurs à zéro repousseraient les actions utiles : le déroulé s'efface. */}
+          <div hidden={revealed && (!!search?.results.length || !selling)}><WaouhReasoningFeed steps={feed.shown} running={running} pending={feed.pending} summary={revealed ? outcome?.summary ?? null : null} onSkip={feed.skip} /></div>
           <div ref={outcomeRef} className="wsl-anchor" aria-hidden="true" />
           {revealed && search && selling && !failed && (
             <WaouhSellerBrief results={orderedResults} reference={search.priceReference} city={search.city} query={search.goal}
@@ -244,13 +245,13 @@ export function WaouhChatSearchWindow({ search, onClose, onAction, requireAuth, 
           {revealed && search && orderedResults.length === 0 && (!selling || failed) && (
             <div className="wsl-empty" role="status">
               <strong>{failed ? "La recherche a été interrompue" : copy.empty}</strong>
-
-              <button type="button" className="wsl-primary" onClick={onClose}>{copy.next}</button>
-              {!failed && onWatch && (!selling || search.articleId) && (
-                <button type="button" className="wsl-primary" onClick={onWatch} disabled={watchBusy}>
-                  {watchBusy ? "Activation…" : "Activer la veille"}
-                </button>
-              )}
+              {!failed && onWatch && !selling ? <>
+                <p>Bot continue à chercher et vous prévient dès qu’une piste arrive. Il ne contacte personne sans votre accord.</p>
+                <div className="wsl-empty-actions">
+                  <button type="button" className="wsl-primary" onClick={onWatch} disabled={watchBusy}>{watchBusy ? "Activation…" : "Bot, occupe-t’en"}</button>
+                  <button type="button" className="wsl-secondary" onClick={onClose}>{copy.next}</button>
+                </div>
+              </> : <div className="wsl-empty-actions"><button type="button" className="wsl-primary" onClick={onClose}>{copy.next}</button></div>}
             </div>
           )}
         </div>

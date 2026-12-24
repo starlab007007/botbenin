@@ -50,11 +50,7 @@ export function StatusCard({ status, canDelete, onDelete, compact }: Props) {
 
   const openChat = async () => {
     if (status.article_id && status.type !== 'buy') {
-      try { await openInterestedDiscussion({
-        fabric_id: `article:${status.article_id}`, source_key: 'status', subject: status.title,
-        raw_text: '', price_min: status.price_fcfa ?? null, price_max: null,
-        city: status.location ?? null, evidence: { photos },
-      }, navigate); }
+      try { await openInterestedDiscussion({ fabric_id: `article:${status.article_id}` }, navigate); }
       catch (e) { toast.error(e instanceof Error ? e.message : 'Cet échange n’a pas pu être ouvert. Réessayez.'); }
       return;
     }

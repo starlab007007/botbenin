@@ -25,7 +25,7 @@ export function botStrategy(track: BotTrack): BotStrategy { return { track, ...S
 export type MandateDraft = { track: BotTrack; limit: number | null; durationHours: number; maxFollowups: number };
 
 /** Mandat prérempli : plafond = budget saisi, sinon prix affiché (ou médiane marché si plus basse) ;
- *  plancher vente saisi explicitement ; 2 relances ; 7 jours pour les missions commerciales. */
+ *  plancher vente saisi explicitement ; 2 relances ; 7 jours pour toutes les missions. */
 export function suggestMandate(input: { track: BotTrack; price?: number | null; marketMedian?: number | null; budgetMax?: number | null }): MandateDraft {
   const { track } = input;
   const price = input.price && input.price > 0 ? input.price : null;
@@ -33,7 +33,7 @@ export function suggestMandate(input: { track: BotTrack; price?: number | null; 
   let limit: number | null = null;
   if (track === "sell") limit = null;
   else if (track !== "opportunity") limit = input.budgetMax && input.budgetMax > 0 ? input.budgetMax : price && median ? Math.min(price, median) : price ?? median;
-  const durationHours = track === "opportunity" ? 72 : 168;
+  const durationHours = 168;
   return { track, limit: limit == null ? null : Math.round(limit), durationHours, maxFollowups: 2 };
 }
 

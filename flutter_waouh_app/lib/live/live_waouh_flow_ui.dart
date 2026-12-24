@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'live_priority_facts.dart';
 
 /// Parcours WAOUH en 5 étapes visibles : Besoin → Offres → Échange → Accord → Reçu.
 const waouhFlowSteps = <(IconData, String)>[
@@ -178,7 +179,7 @@ class WaouhOfferCard extends StatelessWidget {
               const SizedBox(height: 12),
               if (observedAt != null) Text(observedAt!, style: const TextStyle(fontSize:11,color:_muted)),
               if (priorityFacts.isNotEmpty) ...[
-                Text(priorityFacts.entries.where((f)=>f.key!='Localisation'&&f.key!='Source').take(2).map((f)=>'${f.key} : ${f.value}').join(' · '),
+                Text(livePriorityLine(priorityFacts),
                      maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:_muted)),
                 const SizedBox(height:10),
               ],
@@ -191,7 +192,7 @@ class WaouhOfferCard extends StatelessWidget {
                   if (onWant != null) SizedBox(
                       height: 52,
                       child: FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF3EFFF), foregroundColor: const Color(0xFF281753), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF214784), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
                         onPressed: busy ? null : () { HapticFeedback.lightImpact(); onWant!(); },
                         icon: const Icon(Icons.chat_bubble_outline_rounded),
                         label: Text(actionLabel, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),

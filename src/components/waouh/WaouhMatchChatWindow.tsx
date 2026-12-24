@@ -31,6 +31,7 @@ import { WaouhDealStepper } from "./WaouhDealStepper";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { JOURNEY_STEPS } from "@/lib/waouh/commerceAction";
+import { WaouhAttentionBadge } from "@/components/waouh/WaouhAttentionBadge";
 import { readWaouhSmartEnvelope, waouhSmartActions } from "@/lib/waouh/smartPayload";
 import { BotDealCopilot, dealExpression } from "./bot/BotDealCopilot";
 import { BotLiveAvatar } from "./bot/BotLiveAvatar";
@@ -307,6 +308,24 @@ export function WaouhMatchChatWindow({
   }, []);
   // Retour réseau / onglet au premier plan : relecture silencieuse du fil.
   useWaouhResync(() => resyncRef.current?.());
+  // Une action réussie (accepter, payer, confirmer) met l'écran à jour sans attendre le temps réel.
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const articleId = (event as CustomEvent).detail?.article_id;
+      if (articleId && articleId === match.article_id) resyncRef.current?.();
+    };
+    window.addEventListener("waouh:match-updated", onUpdated);
+    return () => window.removeEventListener("waouh:match-updated", onUpdated);
+  }, [match.article_id]);
+  // Temps réel coupé (réseau faible) : relecture régulière du fil affiché, jusqu'à son retour.
+  const realtimeOnRef = useRef(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      if (!realtimeOnRef.current && document.visibilityState === "visible" && navigator.onLine) resyncRef.current?.();
+    }, 12_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
 
   // Single consolidated loader. First pass uses requestIdleCallback to defer
   // past first paint; subsequent re-activations fetch silently in background.
@@ -476,8 +495,9 @@ export function WaouhMatchChatWindow({
         handle
       );
     }
-    ch.subscribe();
+    ch.subscribe((status) => { realtimeOnRef.current = status === "SUBSCRIBED"; });
     return () => {
+      realtimeOnRef.current = false;
       supabase.removeChannel(ch);
     };
   }, [match.article_id, sessionId, match.key, authUserId, waouhIds.join(",")]);
@@ -1127,17 +1147,7 @@ export function WaouhMatchChatWindow({
             {m.direction === "out" && m.id === latestAvatarProgressId && <WaouhAvatarProgress progress={m.meta.avatar_progress} />}
             {m.direction === "out" && m.meta?.avatar_synthesis && <WaouhAvatarSynthesis synthesis={m.meta.avatar_synthesis} />}
             {rich.blocks.length > 0 && <WaouhAgentBlocks blocks={rich.blocks} onAction={authUserId ? handleAgentAction : undefined} busy={!!agentAction} />}
-            {m.direction === "out" && smart && (smart.domain !== "chat" || smart.priority === "high" || smart.priority === "urgent") && (
-              <div className="mt-2 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wide">
-                <span className={cn(
-                  "rounded-full px-2 py-1",
-                  smart.priority === "urgent" ? "bg-red-100 text-red-700" :
-                  smart.priority === "high" ? "bg-amber-100 text-amber-700" :
-                  "bg-slate-100 text-slate-600"
-                )}>{smart.domain}</span>
-                {smart.stage && <span className="text-slate-400">{smart.stage}</span>}
-              </div>
-            )}
+            {m.direction === "out" && <WaouhAttentionBadge priority={smart?.priority} />}
             {m.direction === "out" && m.id === latestActionMessageId && messageActions.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {(messageActions as Array<{ id?: string; label?: string }>).slice(0, 3).map((action, index) => {

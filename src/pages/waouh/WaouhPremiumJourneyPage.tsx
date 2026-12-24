@@ -57,11 +57,7 @@ export default function WaouhPremiumJourneyPage(){
    if(!componentId)throw new Error('offer');
    const fabric=row?.fabric_id||String(part?.source_ref||'');
    if(mission.kind==='product'&&!mission.criteria?.includes('workflow:sale')&&/^(article|catalog|external|radar|legacy_external):/.test(fabric)){
-    await openInterestedDiscussion(row||{
-      fabric_id:fabric,source_key:'mission',subject:part?.title||mission.goal,raw_text:'',
-      price_min:part?.amount??null,price_max:null,city:mission.city??null,
-      evidence:part?.source_snapshot?.product||{},
-    },navigate,()=>account.current===owner&&revision.current===v);
+    await openInterestedDiscussion({fabric_id:fabric},navigate,()=>account.current===owner&&revision.current===v);
     return;
    }
    // A component-scoped stable request avoids repeating the opening message on retry.

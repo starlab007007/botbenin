@@ -161,12 +161,17 @@ export function waouhSmartActions(value: unknown, max = 3): WaouhSmartAction[] {
 }
 
 export function waouhSmartRoute(value: unknown): string | null {
-  const smart = readWaouhSmartEnvelope(value);
+  // La Deal Room visée passe avant la route générale du chat.
+  return waouhRoomRoute(value) ?? primaryWaouhSmartAction(value)?.route ?? readWaouhSmartEnvelope(value)?.route ?? null;
+}
+
+/** Deal Room désignée par une alerte, ou null. */
+export function waouhRoomRoute(value: unknown): string | null {
   const payload = value as { url?: unknown; target_route?: unknown } | null;
-  const roomRoute = payload?.target_route ?? payload?.url;
-  const validRoomRoute = typeof roomRoute === 'string' &&
-    /^\/app\/deal-room\?room_id=[0-9a-f-]{36}(?:&decision_version=[1-9][0-9]*)?$/.test(roomRoute);
-  return primaryWaouhSmartAction(value)?.route ?? smart?.route ?? (validRoomRoute ? roomRoute : null);
+  for (const route of [payload?.url, payload?.target_route]) {
+    if (typeof route === 'string' && /^\/app\/(?:deal-room|chat)\?room_id=[0-9a-f-]{36}(?:&decision_version=[1-9][0-9]*)?$/.test(route)) return route;
+  }
+  return null;
 }
 
 export function waouhSmartDisplayText(value: unknown, fallback: string) {

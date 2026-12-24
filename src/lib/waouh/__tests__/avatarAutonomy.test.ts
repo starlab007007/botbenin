@@ -3,7 +3,7 @@ import {DEFAULT_AVATAR_AUTONOMY,normalizeAvatarAutonomy,avatarAutonomyError,auto
 describe('Avatar autonomy contract',()=>{
   it('does not grant outreach or negotiation from malformed preferences',()=>{
     const rules=normalizeAvatarAutonomy({allow_contact:'yes',allow_negotiate:1,max_contacts:100,duration_hours:100000});
-    expect(rules.allow_contact).toBe(false);expect(rules.allow_negotiate).toBe(false);expect(rules.max_contacts).toBe(5);expect(rules.duration_hours).toBe(24);
+    expect(rules.allow_contact).toBe(false);expect(rules.allow_negotiate).toBe(false);expect(rules.max_contacts).toBe(5);expect(rules.duration_hours).toBe(168);
   });
   it('enforces Benin hours, including minute boundaries, without depending on device timezone',()=>{
     const mandate={metadata:{autonomy_settings:{...DEFAULT_AVATAR_AUTONOMY,active_start:'08:30',active_end:'20:15'}}};

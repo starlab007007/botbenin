@@ -162,4 +162,12 @@ void main() {
       expect(liveSearchStage(hasReply: true, revealed: true, results: 0), 2);
     });
   });
+
+  test('la formule du parcours n’est jamais doublée', () {
+    expect(liveGuidedAskText(kind: 'acheter', q: 'Je cherche à acheter un sac à main'),
+        'Je cherche à acheter un sac à main');
+    expect(liveGuidedAskText(kind: 'service', q: 'J’ai besoin d’un plombier'),
+        'Je cherche un service : un plombier');
+    expect(liveBareNeed('recherche'), 'recherche');
+  });
 }

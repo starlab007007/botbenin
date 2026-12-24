@@ -3,6 +3,33 @@
 Format de version plateforme : `YYYY.MM.JJ` suivi d'un indice `.N` pour les livraisons du même jour (proposition, voir docs/PLAN_HARMONISATION.md).
 Chaque entrée relie Web, Flutter et Supabase.
 
+## Non publié — parcours fluide (24/12/2026)
+- **Visiteur** : les résultats s'affichent sans compte (consultation publique, aucune écriture). La connexion n'arrive que pour contacter, confier à Bot, activer une veille ou vendre ; l'offre ou la recherche est conservée 30 minutes.
+- **« Bot, occupe-t'en »** : la phrase reprend le dernier besoin et ouvre une veille de 7 jours, sans aucun droit de contact.
+- **Recherche sans résultat** : elle reste active et prévient quand une piste arrive, au lieu de se clôturer au premier passage. Le seuil de contact ne filtre plus les simples recommandations.
+- **Négociations confiées à Bot** : la reprise échouait depuis la migration `20261209121333` (relation ambiguë entre démarches et mandats) ; la relation est nommée et une lecture en échec est journalisée.
+- **Fausses recherches** : un bouton ou une annonce envoyés par l'application mobile ne créent plus de mission d'achat.
+- **Lien direct vers une Deal Room** : un compte connecté n'est plus renvoyé vers la connexion pendant le chargement de sa session.
+- **Durée unique** : 7 jours par défaut partout. Un réglage déjà enregistré par la personne reste prioritaire.
+- **Annonces** : « Prix à demander » au lieu de « 0 FCFA » ; la ville écrite dans l'annonce est enregistrée ; « Je cherche à acheter » n'est plus doublé.
+- **Fiche d'offre** : seules les informations connues ont une case ; les autres tiennent sur une ligne « À demander ». « Intéressé » et « Confier à Bot » ont le même poids.
+- **Relecture d'un accord** : le prix est formaté (« 145 000 F ») et les trois boutons sont alignés.
+- **Aucun résultat** : « Bot, occupe-t'en » est la première action ; les compteurs à zéro ne s'affichent plus.
+- **Bot ne reste plus muet devant une bonne piste** : s'il lui manque le droit de mise en relation, il demande l'accord de la personne pour cette piste précise ; le mandat n'est jamais élargi.
+- **Annonce sans prix** : Bot propose de demander le prix au vendeur au lieu d'échouer ; la discussion s'ouvre dès que le prix est ajouté.
+- **Ses propres annonces** : Bot ne les propose plus à la personne qui les a publiées.
+- **Vente unique** : un article promis à un acheteur est réservé, puis vendu ; un second accord est refusé avec une explication (migration `20261224120000`). Le stock déclaré est respecté.
+- **Annonces publiées avec « Publier »** : visibles sans compte et joignables par Bot, comme celles du chat.
+- **Vendeur** : « Répondre aux offres » ouvre l'échange (le bouton Web ne faisait rien).
+- **Fil du chat** : l'écran se met à jour après « Accepter », « Cash » ou « Confirmer » même si le temps réel est coupé.
+- **Panne de l'IA** : le chat continue de répondre avec ses règles locales.
+- **Offre à 0 F** refusée. « Offre produit » n'est plus étiquetée « Demande d'un acheteur » et les codes internes (« COMMERCE », « PROPOSED ») ne s'affichent plus.
+- **Pages sans compte** (vendeur invité, livreur) : en-tête lisible sur téléphone.
+- **« Intéressé » ouvre toujours la Deal Room guidée** (Web et Android), avec ou sans prix affiché, depuis les résultats, les statuts, le Radar ou en écrivant « intéressé 2 ». Aucune offre ne part sans confirmation.
+- **Échange déjà commencé avec ce vendeur** : il est rouvert ; aucune seconde négociation, aucun message de plus.
+- **Côté vendeur** : l'alerte ouvre la Deal Room concernée (migration `20261224200000`) et le point de l'avatar propose « Ouvrir la demande ».
+- **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
+
 ## 2026.10.04.2
 - **WAOUH Opportunity OS / Avatar autonome borné** : NEXUS ne renvoie plus seulement un match ; chaque opportunité peut recevoir un **Contact Pack** avec readiness **R0–R5**, Actionability Score, meilleur canal et **Next Best Action**. Le classement combine désormais qualité du match et capacité réelle de Bot à agir. Les contacts C1 professionnels publics deviennent immédiatement exploitables après confirmation utilisateur. Nouveau **Channel Router** (WAOUH → WhatsApp → fallbacks déclarés, sans simuler un provider absent), apprentissage des canaux (envoi, échec, réponse, délai moyen), et **Universal Conversation Bus** reliant fabric/journey/mandate/article/thread/negotiation/deal entre Chat, NEXUS, WhatsApp et Deal Room.
 - **Mandats Avatar** : modes Assisté / Semi-autonome / Autonome, durée, seuils de match/actionability et canaux autorisés. Une demande devient une **intention persistante** réévaluée par un worker service/tick toutes les 10 min. Le scheduler réutilise le secret interne WAOUH déjà présent (`waouh_tel_internal_secret`) et n'ajoute aucun secret Vault. `max_contacts` est un plafond **cumulé sur tout le mandat**, pas par tick ; les relances sont espacées d'au moins 24 h, limitées par `max_followups` et désactivées en mode Assisté. Aucun paiement, changement de budget ou révélation de contact privé n'est accordé par le mandat.

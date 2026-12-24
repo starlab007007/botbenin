@@ -164,3 +164,13 @@ Deno.test("composeBubbles : une phrase par bulle, boutons sur la dernière ; san
   const first = composeBriefing({ activity: emptyActivity("Zime"), kind: "first", now: new Date(Date.UTC(2026, 8, 29, 10)) });
   assertEquals(composeBubbles(first, { unchanged: true }).length, first.sentences.length);
 });
+
+Deno.test("Deal Room en attente : comptée, annoncée et ouverte par un bouton", () => {
+  const roomId = "a0000000-0000-4000-8000-000000000001";
+  const a: Activity = { ...emptyActivity("Awa"), roomsToAnswer: [{ roomId, title: "iPhone 13" }] };
+  const b = composeBriefing({ activity: a, kind: "point", now: at(10) });
+  assertEquals(b.actions[0].id, `ouvrir-salon:${roomId}`);
+  assertEquals(b.actions[0].route, `/app/chat?room_id=${roomId}`);
+  assert(briefingText(b).includes("attend votre réponse"));
+  assert(activityDigest(a) !== activityDigest(emptyActivity("Awa")));
+});

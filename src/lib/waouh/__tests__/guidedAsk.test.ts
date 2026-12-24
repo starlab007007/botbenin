@@ -25,6 +25,10 @@ describe("recherche guidée → moteur du Chat", () => {
 
   it("ne double ni la formule ni la ville déjà écrites par l’utilisateur", () => {
     expect(guidedAskText({ kind: "trouver", q: "Je cherche un plombier à Porto-Novo", city: "Porto-Novo" })).toBe("Je cherche un plombier à Porto-Novo");
+    expect(guidedAskText({ kind: "acheter", q: "Je cherche à acheter un sac à main", city: "Cotonou" })).toBe("Je cherche à acheter un sac à main à Cotonou");
+    expect(guidedAskText({ kind: "acheter", q: "je cherche un stylo Bic" })).toBe("Je cherche à acheter un stylo Bic");
+    expect(guidedAskText({ kind: "service", q: "J’ai besoin d’un plombier" })).toBe("Je cherche un service : un plombier");
+    expect(guidedAskText({ kind: "acheter", q: "recherche" })).toBe("Je cherche à acheter recherche");
   });
 
   it("garde le texte libre de l’accueil tel quel et ne force pas la fenêtre de recherche", () => {
@@ -45,7 +49,8 @@ describe("recherche guidée → moteur du Chat", () => {
     expect(takeGuidedAsk(store)?.text).toBe("Je cherche un service : traiteur pour 50 personnes");
     expect(takeGuidedAsk(store)).toBeNull();
     queueGuidedAsk({ kind: "acheter", q: "moto" }, store);
-    expect(takeGuidedAsk(store, Date.now() + 3 * 60_000)).toBeNull();
+    expect(peekGuidedAsk(store, Date.now() + 10 * 60_000)?.text).toBe("Je cherche à acheter moto");
+    expect(takeGuidedAsk(store, Date.now() + 31 * 60_000)).toBeNull();
   });
 
   it("convertit tout ancien lien de recherche guidée en demande pour le Chat", () => {
@@ -68,7 +73,7 @@ describe("recherche guidée → moteur du Chat", () => {
     expect(guidedKindFrom("inconnu")).toBe("trouver");
   });
 
-  it("openGuidedChat ouvre le Chat, avec connexion d'abord pour un visiteur", () => {
+  it("openGuidedChat ouvre le Chat, y compris pour un visiteur, sauf pour vendre", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
     const calls: string[] = [];
@@ -76,7 +81,9 @@ describe("recherche guidée → moteur du Chat", () => {
     openGuidedChat((path) => void calls.push(path), { kind: "acheter", q: "riz" }, false);
     openGuidedChat((path) => void calls.push(path), null, false);
     expect(calls[0]).toMatch(/^\/app\/chat/);
-    expect(calls[1]).toMatch(/^\/app\/auth\?next=/);
+    expect(calls[1]).toMatch(/^\/app\/chat/);
+    openGuidedChat((path) => void calls.push(path), { kind: "vendre" }, false);
+    expect(calls[3]).toMatch(/^\/app\/auth\?next=/);
     expect(calls[2]).toMatch(/^\/app\/chat/);
     vi.unstubAllGlobals();
   });

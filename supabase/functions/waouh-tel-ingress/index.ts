@@ -22,7 +22,7 @@ async function triggerDispatch() {
   const url = Deno.env.get("SUPABASE_URL");
   const internalSecret = await telRuntimeSecret("internal_secret");
   if (!url || !internalSecret || internalSecret.length < 24) return;
-  const promise = fetch(`${url}/functions/v1/${Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-e2e-test"}`, {
+  const promise = fetch(`${url}/functions/v1/${Deno.env.get("WAOUH_TEL_DISPATCH_FUNCTION") || "waouh-tel-dispatch"}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${internalSecret}`,

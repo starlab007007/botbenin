@@ -56,6 +56,16 @@ List<Map<String, dynamic>> _resultRows(LiveMessage message) {
   return const <Map<String, dynamic>>[];
 }
 
+/// Offres du dernier message de résultats du chat.
+List<Map<String, dynamic>> liveLatestResultRows(List<LiveMessage> messages) {
+  LiveMessage? latest;
+  for (final message in messages) {
+    if (_resultRows(message).isEmpty) continue;
+    if (latest == null || !message.createdAt.isBefore(latest.createdAt)) latest = message;
+  }
+  return latest == null ? const <Map<String, dynamic>>[] : _resultRows(latest);
+}
+
 String _rowTitle(Map<String, dynamic> row) {
   for (final key in const ['title', 'name', 'nom', 'subject', 'label']) {
     final v = '${row[key] ?? ''}'.trim();
@@ -367,7 +377,7 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
     final initialLimit = _sell ? null : _goalFacts.budget;
     num? limit = initialLimit;
     var application = '';
-    var hours = opportunity ? 72 : 168;
+    var hours = 168;
     return showModalBottomSheet<({num? limit, String? application, int hours})>(
       context: context,
       isScrollControlled: true,
@@ -666,7 +676,8 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
           Text('${revealed ? 'Résultats reçus' : 'Recherche lancée'} · ${liveWaouhDateTime(reply?.createdAt ?? widget.startedAt)}', style: Theme.of(context).textTheme.bodySmall),
           WaouhStepBar(step: revealed && rows.isNotEmpty ? 2 : 1),
           const SizedBox(height: 14),
-          if (!revealed || rows.isEmpty) LiveReasoningFeed(
+          // Sans résultat, le déroulé s'efface : l'action utile passe en premier.
+          if (!revealed || (rows.isEmpty && _sell)) LiveReasoningFeed(
             steps: _steps,
             running: running,
             summary: revealed ? _summary : null,
@@ -700,7 +711,10 @@ class _LiveChatSearchScreenState extends State<LiveChatSearchScreen> {
               ),
             if (rows.isEmpty && !_sell) ...[
               Text(copy.empty, style: Theme.of(context).textTheme.titleMedium),
-              OutlinedButton(onPressed: _delegating ? null : _watch, child: const Text('Activer la veille')),
+              const SizedBox(height: 6),
+              const Text('Bot continue à chercher et vous prévient dès qu’une piste arrive. Il ne contacte personne sans votre accord.'),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _delegating ? null : _watch, child: const Text('Bot, occupe-t’en')),
             ],
             if (rows.isNotEmpty && !_sell) ...[
               const SizedBox(height: 14),

@@ -21,7 +21,7 @@ const defaultAvatarAutonomy = <String, dynamic>{
   'active_start': '08:00',
   'active_end': '20:00',
   'start': 'now',
-  'duration_hours': 24,
+  'duration_hours': 168,
   'scan_interval_minutes': 30,
   'followup_hours': 24,
   'max_followups': 1,
