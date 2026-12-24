@@ -9,6 +9,7 @@ Chaque entrée relie Web, Flutter et Supabase.
 - **Recherche sans résultat** : elle reste active et prévient quand une piste arrive, au lieu de se clôturer au premier passage. Le seuil de contact ne filtre plus les simples recommandations.
 - **Négociations confiées à Bot** : la reprise échouait depuis la migration `20261209121333` (relation ambiguë entre démarches et mandats) ; la relation est nommée et une lecture en échec est journalisée.
 - **Fausses recherches** : un bouton ou une annonce envoyés par l'application mobile ne créent plus de mission d'achat.
+- **Lien direct vers une Deal Room** : un compte connecté n'est plus renvoyé vers la connexion pendant le chargement de sa session.
 - **Durée unique** : 7 jours par défaut partout. Un réglage déjà enregistré par la personne reste prioritaire.
 - **Annonces** : « Prix à demander » au lieu de « 0 FCFA » ; la ville écrite dans l'annonce est enregistrée ; « Je cherche à acheter » n'est plus doublé.
 - **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.

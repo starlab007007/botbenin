@@ -198,9 +198,11 @@ export default function ChatListScreen() {
   const hasRoom = params.has("room_id") || params.has("fabric_id") || params.has("component_id");
   useEffect(() => {
     if (!hasRoom || !ready) return;
+    // Tant que la session se charge, un compte connecté ressemble à un visiteur : on attend.
+    if (authLoading) return;
     if (!user) { navigate(buildWaouhAuthRedirect("/app/chat?" + params.toString()), { replace: true }); return; }
     setActiveConvId(null); setDrawerOpen(false);
-  }, [hasRoom, ready, user, params, navigate]);
+  }, [hasRoom, ready, authLoading, user, params, navigate]);
   useEffect(() => {
     if (params.get("new") !== "1" || !user) return;
     setActiveConvId(null); matchChats.setActiveKey("main"); setNewWaouhCounter(n => n + 1);
