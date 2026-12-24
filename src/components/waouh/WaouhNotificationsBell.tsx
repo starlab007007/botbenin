@@ -12,6 +12,7 @@ import {
   getMatchBadgeLabel,
 } from "@/hooks/waouhNotificationTypes";
 import { WaouhDealPaymentDialog } from "./WaouhDealPaymentDialog";
+import { WaouhAttentionBadge } from "@/components/waouh/WaouhAttentionBadge";
 import { readWaouhSmartEnvelope, waouhSmartActions, waouhSmartDisplayText, waouhSmartRoute } from "@/lib/waouh/smartPayload";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -225,19 +226,7 @@ export const WaouhNotificationsBell: React.FC<{
                           </Badge>
                         )}
                         <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{smartText.detail}</div>
-                        {smart && (
-                          <div className="mt-1.5 flex items-center gap-1.5">
-                            <span className={cn(
-                              "rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
-                              smart.priority === "urgent" ? "bg-red-100 text-red-700" :
-                              smart.priority === "high" ? "bg-amber-100 text-amber-700" :
-                              "bg-slate-100 text-slate-600"
-                            )}>
-                              {smart.domain}
-                            </span>
-                            {smart.stage && <span className="text-[9px] font-semibold text-slate-400">{smart.stage}</span>}
-                          </div>
-                        )}
+                        <WaouhAttentionBadge priority={smart?.priority} />
                         {smartActions.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5" onClick={(event) => event.stopPropagation()}>
                             {smartActions.map((action, index) => (

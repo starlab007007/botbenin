@@ -22,7 +22,7 @@ export default function WaouhCourierPage(){
  const act=async(action:string,payload:Record<string,unknown>={})=>{setBusy(true);setError('');try{setMission(await call(token,action,payload));if(action==='deliver')setCode('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
  if(!isToken(token))return <main className="wr mx-auto max-w-xl p-3"><p role="alert" className="wr-error">Lien incomplet. Rouvrez le message reçu.</p></main>;
  return <main className="wr mx-auto max-w-xl p-3">
-  <header className="mb-4"><p className="text-xs font-semibold text-cyan-700">WAOUH · Livraison</p><h1 className="mt-1 text-xl font-bold">Votre mission</h1></header>
+  <header className="wr-intro mb-4"><p className="text-xs font-semibold text-cyan-700">WAOUH · Livraison</p><h1 className="mt-1 text-xl font-bold">Votre mission</h1></header>
   {error&&<p role="alert" className="wr-error">{error}</p>}
   {mission&&<section className="wr-card">
    <h2>{mission.title}</h2>

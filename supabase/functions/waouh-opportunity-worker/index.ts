@@ -10,7 +10,7 @@ import {modulePolicyAllowed} from '../_shared/waouh-module-policy.ts';
 import {missionCriteria,missionMatches,opportunityWatchOnly,opportunityWatchPlan,missionContactMessage} from '../_shared/waouh-mission-domain.ts';
 import {avatarAccountPaused} from "../_shared/waouh-automatic-mission.ts";
 import { keepsWatching, recommendationsOnly } from "../_shared/waouh-bot-watch.ts";
-import { askPriceMessage, catalogSellerAccount, ownerApprovalSummary, withoutOwnListings } from "../_shared/waouh-bot-contact.ts";
+import { INTERNAL_SOURCES, askPriceMessage, catalogSellerAccount, ownerApprovalSummary, withoutOwnListings } from "../_shared/waouh-bot-contact.ts";
 import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { autonomyWindowOpen,autonomyContactAllowed,normalizeAvatarAutonomy } from "../_shared/waouh-avatar-autonomy-settings.ts";
 import { CENTRAL_WAHA_SESSION } from "../_shared/waouh-central-whatsapp.ts";
@@ -128,7 +128,7 @@ async function resolvePack(sb: SupabaseClient, signal: any) {
   const sourceKey = String(signal.source_key ?? "unknown");
   const internal =
     (fabricId.startsWith("article:") || fabricId.startsWith("buyer:") || fabricId.startsWith("catalog:")) &&
-    ["waouh_app","whatsapp","partner"].includes(sourceKey);
+    INTERNAL_SOURCES.includes(sourceKey);
   const channels: ChannelCandidate[] = [];
   let entityId: string | null = null;
   let externalSignal: any = null;

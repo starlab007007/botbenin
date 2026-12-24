@@ -105,11 +105,11 @@ export async function resolveContact(
     return { channel, whatsapp: wa, waouhUserId: userId ?? null, partnerId: null };
   }
 
-  // App / fallback: look up waouh_users.phone if any
+  // App / fallback: look up waouh_users.phone_number if any
   let wa = rowWa;
   if (!wa && userId) {
-    const { data: u } = await sb.from("waouh_users").select("phone, phone_number").eq("id", userId).maybeSingle();
-    wa = normalizeBeninPhone(u?.phone) || normalizeWhatsAppTarget(u?.phone_number);
+    const { data: u } = await sb.from("waouh_users").select("phone_number").eq("id", userId).maybeSingle();
+    wa = normalizeBeninPhone(u?.phone_number) || normalizeWhatsAppTarget(u?.phone_number);
   }
   return { channel: channel || "waouh_app", whatsapp: wa, waouhUserId: userId ?? null, partnerId: row?.partner_id ?? null };
 }

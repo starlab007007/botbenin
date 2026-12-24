@@ -47,7 +47,8 @@ export function normalizeResultCards(value: unknown, catalogue = false): WaouhRe
       source_url: label(r.source_url, r.url, r.sourceUrl) || null,
       fabric_id: label(r.fabric_id, r.fabricId) || null,
       intent: label(r.intent, r.signal_intent) || null,
-      actor_type: label(r.actor_type, r.actor_role, r.role) || null,
+      // Dans un fil, « role » désigne le lecteur du message, pas l’auteur de l’annonce.
+      actor_type: label(r.actor_type, r.actor_role, r.thread_id || r.negotiation_id ? null : r.role) || null,
       // Lecture publique (sans compte) : les faits déclarés arrivent sous public_facts.
       evidence: r.evidence ?? r.public_facts ?? null,
       contactability_level: label(r.contactability_level, r.contactability, object(r.evidence ?? r.public_facts).contactability_level) || null,

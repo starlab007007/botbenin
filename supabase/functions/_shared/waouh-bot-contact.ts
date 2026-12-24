@@ -4,6 +4,9 @@
 
 type Row = Record<string, any>;
 
+/** Canaux de publication internes : l'auteur a un compte WAOUH et se contacte dans l'application. */
+export const INTERNAL_SOURCES = ["waouh_app", "whatsapp", "partner", "status"];
+
 /** Motifs d'arrêt que la personne peut lever elle-même en donnant son accord. */
 export function ownerApprovalSummary(reason: unknown, subject: unknown, mode: unknown): string | null {
   const name = String(subject ?? "").trim().slice(0, 90) || "cette piste";
@@ -30,7 +33,7 @@ const idOf = (row: Row, prefix: string) => {
 };
 
 /** Retire les annonces de la personne elle-même : Bot ne lui propose pas ses propres articles. */
-export async function withoutOwnListings(sb: any, ownerId: string, rows: Row[]): Promise<Row[]> {
+export async function withoutOwnListings<T extends Row>(sb: any, ownerId: string, rows: T[]): Promise<T[]> {
   if (!rows.length) return rows;
   const read = async (query: any) => {
     const { data, error } = await query;

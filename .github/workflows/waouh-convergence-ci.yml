@@ -30,6 +30,7 @@ jobs:
       - run: node scripts/tests/waouh-business-journey-db.mjs
       - run: node scripts/tests/waouh-deal-room-db.mjs
       - run: node scripts/tests/waouh-autonomous-commerce-db.mjs
+      - run: node scripts/tests/waouh-single-sale-db.mjs
       - run: node scripts/tests/waouh-module-policy-db.mjs
       - run: node scripts/tests/waouh-discovery-db.mjs
       - run: node scripts/tests/waouh-unified-search-db.mjs
@@ -44,6 +45,7 @@ jobs:
       - run: deno test --no-config --allow-env supabase/functions/_shared/waouh-smart-room-reply-test.ts
       - run: deno check --node-modules-dir=none supabase/functions/waouh-opportunity-worker/index.ts
       - run: deno test --no-config supabase/functions/_shared/waouh-avatar-negotiation-start-test.ts
+      - run: deno test --no-config supabase/functions/_shared/waouh-bot-contact-test.ts supabase/functions/_shared/waouh-bot-watch-test.ts
       - run: deno test --no-config supabase/functions/_shared/waouh-external-contact-permission-test.ts
       - run: deno check --node-modules-dir=none supabase/functions/waouh-outbound-dispatch/index.ts
       - run: deno test --no-config --allow-env --allow-read supabase/functions/_shared/waouh-deal-open-test.ts

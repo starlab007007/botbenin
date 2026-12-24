@@ -17,7 +17,7 @@ async function resolveInterest(item: Offer): Promise<Record<string, unknown>> {
   const article = family === 'article' ? item.fabric_id.slice(8) : ['catalog', 'external'].includes(family) ? '' : String(evidence.article_id || evidence.promoted_article_id || '');
   const catalog = family === 'catalog' ? item.fabric_id.slice(8) : family === 'external' ? '' : String(evidence.catalog_id || '');
   const presentation = {
-    title: item.subject || item.raw_text || 'Annonce', price: item.price_min ?? item.price_max ?? null,
+    title: item.subject || (item as { title?: string | null }).title || item.raw_text || 'Annonce', price: item.price_min ?? item.price_max ?? null,
     city: item.city ?? null, photos: productPhotos(item), kind: 'buyer', source: 'results_interested',
   };
   if (article || catalog) {

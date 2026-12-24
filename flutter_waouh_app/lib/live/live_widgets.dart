@@ -316,26 +316,16 @@ class LiveMessageBubble extends StatelessWidget {
                   ),
                 ),
               ],
+              // Les codes internes (domaine, étape) ne s'affichent jamais : seule une réponse attendue est signalée.
               if (!outgoing &&
-                  liveMap(message.meta['smart']).isNotEmpty &&
-                  (liveText(liveMap(message.meta['smart'])['domain'], 'chat') != 'chat' ||
-                   ['high', 'urgent'].contains(liveText(liveMap(message.meta['smart'])['priority'])))) ...[
+                  ['high', 'urgent'].contains(
+                      liveText(liveMap(message.meta['smart'])['priority']))) ...[
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _SmartContextChip(
-                      label: liveText(liveMap(message.meta['smart'])['domain'], 'chat'),
-                      emphasis: ['high', 'urgent'].contains(
-                        liveText(liveMap(message.meta['smart'])['priority']),
-                      ),
-                    ),
-                    if (liveText(liveMap(message.meta['smart'])['stage']).trim().isNotEmpty)
-                      _SmartContextChip(
-                        label: liveText(liveMap(message.meta['smart'])['stage']).trim(),
-                      ),
-                  ],
+                _SmartContextChip(
+                  label: liveText(liveMap(message.meta['smart'])['priority']) == 'urgent'
+                      ? 'Urgent'
+                      : 'Votre réponse est attendue',
+                  emphasis: true,
                 ),
               ],
               if (products.isEmpty &&

@@ -163,6 +163,7 @@ Deno.serve(async req=>{
   if(viewError)return jsonResponse({ok:false,error:viewError.code==='42501'?'forbidden':'request_failed'},viewError.code==='42501'?403:400);
   return jsonResponse({ok:true,data:view});
  }
+ if(action==='propose'&&!(Number(p.terms?.amount)>0))return jsonResponse({ok:false,error:'invalid_amount'},422);
  if(action==='propose'&&p.terms?.delivery_fee!=null&&
     (!Number.isFinite(Number(p.terms.delivery_fee))||Number(p.terms.delivery_fee)<0||Number(p.terms.delivery_fee)>1e10))
   return jsonResponse({ok:false,error:'invalid_delivery_fee'},422);

@@ -261,20 +261,30 @@ async function promoteExternalListing(sb: any, ext: any, fallbackCategory = "aut
 
 
 
+// Une panne de l'IA ne doit jamais couper le chat : les règles locales prennent le relais.
 async function ai(system: string, user: string, json = true) {
-  const res = await fetch(AI_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: (Deno.env.get("GEMINI_CHAT_MODEL") || "google/gemini-3.5-flash-lite"),
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      ...(json ? { response_format: { type: "json_object" } } : {}),
-    }),
-  });
-  const data = await res.json();
-  const txt = data?.choices?.[0]?.message?.content ?? "";
-  if (json) { try { return JSON.parse(txt); } catch { return {}; } }
-  return txt;
+  let txt = "";
+  try {
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(12_000),
+      body: JSON.stringify({
+        model: (Deno.env.get("GEMINI_CHAT_MODEL") || "google/gemini-3.5-flash-lite"),
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        ...(json ? { response_format: { type: "json_object" } } : {}),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    txt = (await res.json())?.choices?.[0]?.message?.content ?? "";
+  } catch (error) {
+    console.warn("[ai] indisponible", error instanceof Error ? error.message : "échec");
+  }
+  if (!json) return txt;
+  try {
+    const parsed = JSON.parse(txt);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
 }
 
 

@@ -14,6 +14,7 @@ import {rankOfferChoices} from "../_shared/waouh-offer-choice.ts";
 import { normalizeAvatarAutonomy,avatarAutonomyError,autonomyStartsAt,autonomyWindowOpen } from "../_shared/waouh-avatar-autonomy-settings.ts";
 import { CENTRAL_WAHA_SESSION } from "../_shared/waouh-central-whatsapp.ts";
 import { handleExternalExchange, ExchangeError, createExchangeInvite, isExternalExchangeAction } from '../_shared/waouh-external-exchange.ts';
+import { INTERNAL_SOURCES, withoutOwnListings } from "../_shared/waouh-bot-contact.ts";
 import { isPublicNexusRead, PUBLIC_NEXUS_SOURCES, publicNexusResult } from "../_shared/waouh-public-discovery.ts";
 import { settleDiscoverySource } from "../_shared/waouh-discovery-refresh.ts";
 import { diversifyAvatarResults } from "../_shared/waouh-avatar-discovery.ts";
@@ -1223,7 +1224,7 @@ async function buildOperationalContactPack(
   let contactability = String(signal.contactability_level ?? "C0");
   const internalArticle =
     (fabricId.startsWith("article:") || fabricId.startsWith("catalog:") || fabricId.startsWith("buyer:")) &&
-    ["waouh_app", "whatsapp", "partner"].includes(sourceKey);
+    INTERNAL_SOURCES.includes(sourceKey);
 
   if (internalArticle) {
     channels.push({
@@ -2981,14 +2982,14 @@ Retourne uniquement JSON:
           "nexus_persistent_intent_create_failed",
         );
 
-        const results = await globalDiscoverySearch(sb, {
+        const results = await withoutOwnListings(sb, ownerId, await globalDiscoverySearch(sb, {
           query: goal,
           mode: discoveryMode,
           city,
           budgetMax: mode !== "sell" ? budgetMax : null,
           limit: Math.min(20, Math.max(maxContacts * 3, 8)),
           missionKind:discoveryKind,missionContext:context??undefined,
-        });
+        }));
         const compared=automatic||context?rankOfferChoices(results,{query:goal,city,budget:budgetMax,mode,priority:comparisonPriority,...(context?missionCriteria(context):{})}).slice(0,4):results;
         const actionable = compared.filter((row: any) =>
           Number(row.scores?.total_score ?? 0) >= minMatchScore &&
@@ -3112,14 +3113,14 @@ Retourne uniquement JSON:
           : null;
         const kind=mandate.metadata?.discovery_kind as MissionKind|undefined;
         const context=kind?normalizeMissionContext(mandate.metadata?.mission_context,kind,mandate.goal,kind==='sale'?mandate.metadata?.price_floor:undefined):undefined;
-        const found = await globalDiscoverySearch(sb, {
+        const found = await withoutOwnListings(sb, ownerId, await globalDiscoverySearch(sb, {
           query: mandate.normalized_query || mandate.goal,
           missionKind:kind,missionContext:context,
           mode: discoveryMode,
           city: mandate.city,
           budgetMax: mandate.mode !== "sell" ? mandate.budget_max : null,
           limit: Math.min(30, Math.max(Number(mandate.max_contacts ?? 3) * 4, 10)),
-        });
+        }));
         const results=context?rankOfferChoices(found,{query:mandate.goal,city:mandate.city,budget:mandate.budget_max,mode:mandate.mode,...missionCriteria(context)}).slice(0,4):found;
         const watchOnly=opportunityWatchOnly(mandate.metadata);
         const actionable = (watchOnly?[]:results).filter((row: any) =>

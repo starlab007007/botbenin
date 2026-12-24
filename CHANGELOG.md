@@ -18,6 +18,13 @@ Chaque entrée relie Web, Flutter et Supabase.
 - **Bot ne reste plus muet devant une bonne piste** : s'il lui manque le droit de mise en relation, il demande l'accord de la personne pour cette piste précise ; le mandat n'est jamais élargi.
 - **Annonce sans prix** : Bot propose de demander le prix au vendeur au lieu d'échouer ; la discussion s'ouvre dès que le prix est ajouté.
 - **Ses propres annonces** : Bot ne les propose plus à la personne qui les a publiées.
+- **Vente unique** : un article promis à un acheteur est réservé, puis vendu ; un second accord est refusé avec une explication (migration `20261224120000`). Le stock déclaré est respecté.
+- **Annonces publiées avec « Publier »** : visibles sans compte et joignables par Bot, comme celles du chat.
+- **Vendeur** : « Répondre aux offres » ouvre l'échange (le bouton Web ne faisait rien).
+- **Fil du chat** : l'écran se met à jour après « Accepter », « Cash » ou « Confirmer » même si le temps réel est coupé.
+- **Panne de l'IA** : le chat continue de répondre avec ses règles locales.
+- **Offre à 0 F** refusée. « Offre produit » n'est plus étiquetée « Demande d'un acheteur » et les codes internes (« COMMERCE », « PROPOSED ») ne s'affichent plus.
+- **Pages sans compte** (vendeur invité, livreur) : en-tête lisible sur téléphone.
 - **SMS/RCS** : le traitement planifié vise sa propre fonction (migration `20261224110000`). Le canal reste désactivé.
 
 ## 2026.10.04.2

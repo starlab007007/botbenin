@@ -45,6 +45,7 @@ import { avatarBubbleInfo, avatarRevealDelayMs, openAvatarBriefing, parseAvatarB
 import { commerceRequestFromButton, sendCommerceAction } from "@/lib/waouh/commerceAction";
 
 import { userFacingErrorText } from "@/lib/userFacingError";
+import { WaouhAttentionBadge } from "@/components/waouh/WaouhAttentionBadge";
 import { readWaouhSmartEnvelope, waouhSmartActions } from "@/lib/waouh/smartPayload";
 type Att = { url: string; type: string; caption?: string };
 type WaouhAction = {
@@ -314,9 +315,11 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
     if (id === "aide:vendre") { setSellOpen(true); return; }
     if (id.startsWith("ouvrir-deal:")) {
       const detail = {
-        article_id: a.article_id, counterpart_user_id: null, seller_user_id: null, kind: a.role === "seller" ? "seller" : "buyer",
+        article_id: a.article_id, thread_id: a.thread_id ?? null, negotiation_id: a.negotiation_id ?? null,
+        counterpart_user_id: null, seller_user_id: null, kind: a.role === "seller" ? "seller" : "buyer",
         title: a.title || "Annonce", price: null, city: null, photo: null, source: "avatar_briefing",
       };
+      if (!detail.article_id) { toast({ title: "Échange introuvable", description: "Ouvrez-le depuis vos discussions." }); return; }
       window.dispatchEvent(new CustomEvent("waouh:open-match-chat", { detail }));
       window.setTimeout(() => window.dispatchEvent(new CustomEvent("waouh:open-match-chat", { detail })), 120);
       return;
@@ -1108,6 +1111,8 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
           const smartFallbackActions: WaouhAction[] = waouhSmartActions((m as any).meta, 3)
             .filter((action) => action.id !== "open_context" || smart?.domain !== "chat")
             .map((action) => ({
+              // Les références de l'échange (article, fil, rôle) ne sont que dans l'action d'origine.
+              ...legacyActions.find((legacy) => legacy.id === action.id),
               id: action.id,
               label: action.label,
               url: action.route || undefined,
@@ -1208,17 +1213,7 @@ export const WaouhWebChat = forwardRef<WaouhWebChatHandle, { embedded?: boolean;
                   <WaouhAgentBlocks blocks={rich.blocks} onAction={handleAgentAction} busy={!!agentAction} />
                 )}
 
-                {m.direction === "out" && smart && (smart.domain !== "chat" || smart.priority === "high" || smart.priority === "urgent") && (
-                  <div className="mt-2 flex items-center gap-1.5 not-prose text-[9px] font-black uppercase tracking-wide">
-                    <span className={cn(
-                      "rounded-full px-2 py-1",
-                      smart.priority === "urgent" ? "bg-red-100 text-red-700" :
-                      smart.priority === "high" ? "bg-amber-100 text-amber-700" :
-                      "bg-slate-100 text-slate-600"
-                    )}>{smart.domain}</span>
-                    {smart.stage && <span className="text-slate-400">{smart.stage}</span>}
-                  </div>
-                )}
+                {m.direction === "out" && <WaouhAttentionBadge priority={smart?.priority} className="not-prose" />}
 
                 {m.direction === "out" && bubbleActions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2 not-prose">
